@@ -11,13 +11,17 @@ from matplotlib import image as mpimg
 
 import sys
 import math
-import numpy as np
+import random
 import cv2 as cv
+
+import RectangleCheckerUtils as rcu
 
 
 plt.title("Test Image")
 plt.xlabel("X pixel scaling")
 plt.ylabel("Y pixels scaling")
+
+# TODO: Add automated file reading and naming of results
 
 filename = "../2024_07_05_Fotolabor/IMG_6610_rotated.JPG" 
 filename2 = "../Pad-S9-Plus/20240902_113330.jpg"
@@ -32,32 +36,34 @@ plt.show()
 
 
 # Read the input image
-# source: https://www.delftstack.com/howto/python/opencv-detect-rectangle/
-input_image = cv.imread(filename)
+input_image = cv.imread(filename2)
 original_image = input_image.copy()
-
-#ksize = 5
-#sigma = 0.3*((ksize-1)*0.5 - 1) + 0.8
-#kernel = cv.getGaussianKernel(ksize, sigma)
-#blured = cv.GaussianBlur(original_image, (5,5), 3)
-#blured = cv.bilateralFilter(original_image,9,75,75) # does not seem to fit
 
 # Convert image to grayscale
 grayscale_image = cv.cvtColor(input_image, cv.COLOR_BGR2GRAY)
-#grayscale_image = cv.cvtColor(blured, cv.COLOR_BGR2GRAY)
-canny_image = cv.Canny(grayscale_image, 50, 200, None, 3)
+#canny_image = cv.Canny(grayscale_image, 10, 50, None, 3)
+
+adaptive_threshold_image = cv.adaptiveThreshold(grayscale_image,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,2)
+
+#cv.imwrite("./canny_20240902_113330.jpg", canny_image)
+cv.imwrite("./at_20240902_113330.jpg", adaptive_threshold_image)
 
 #cv.imshow("GrayScaleImage", grayscale_image)
 
 # Convert to binary image
-_, binary_image = cv.threshold(canny_image, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU) #calc otsu value
-cv.imshow("BinaryImage",binary_image)
+#_, binary_image = cv.threshold(canny_image, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU) #calc otsu value
+#_, binary_image2 = cv.threshold(adaptive_threshold_image, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU) #calc otsu value
+#binary_image = cv.adaptiveThreshold(input_image,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,2)
+#cv.imshow("BinaryImage",binary_image)
+#cv.imwrite("./bin2_20240902_113330.jpg", binary_image2)
 
 # Find all the contours
 all_contours, hierarchy = cv.findContours(
-    binary_image, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE
+    adaptive_threshold_image, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE
 )
 
+
+#cv.imwrite("./bin.jpg", binary_image)
 
 width = len(input_image)
 height = len(input_image[0])
@@ -75,7 +81,6 @@ for contour in all_contours:
 
         # Calculate aspect ratio and bounding box
         if len(approx) == 4:
-            
             a = [approx[0][0][0]-approx[1][0][0],approx[0][0][1]-approx[1][0][1]]
             a_length = math.sqrt(pow(a[0],2)+pow(a[1],2))
             b = [approx[1][0][0]-approx[2][0][0],approx[1][0][1]-approx[2][0][1]]
@@ -91,19 +96,37 @@ for contour in all_contours:
             0.75<=b_length/c_length<=1.25 and
             0.75<=b_length/d_length<=1.25 and
             0.75<=c_length/d_length<=1.25):
-                area = abs(0.5 * (
-                    (approx[0][0][0]*approx[1][0][1]-approx[0][0][1]*approx[1][0][0])
-                    +(approx[1][0][0]*approx[2][0][1]-approx[1][0][1]*approx[2][0][0])
-                    +(approx[2][0][0]*approx[3][0][1]-approx[2][0][1]*approx[3][0][0])
-                    +(approx[3][0][0]*approx[0][0][1]-approx[3][0][1]*approx[0][0][0])))
+                area = rcu.calc_area(approx)
                 
-                candidates.append([approx,False,area])
-            
+                if area != 0.0:
+                    candidates.append([approx,False,area,(0,0,0)])
+                   
+    
+
 for candidate in candidates:
-    x, y, w, h = cv.boundingRect(candidate[0])
-    cv.drawContours(original_image, [candidate], -1, (0, 255, 0), 1)
+    if not candidate[1]:
+        color = (
+            random.randrange(0,255,1),
+            random.randrange(0,255,1),
+            random.randrange(0,255,1))
+        bb = rcu.collect_neighbours(candidate, candidates,color)
+        print("Point: " + str(candidate[0]) + ",\n BoundingBox: " + str(bb[0]))
+        cv.drawContours(original_image, [bb[0]], -1, (0,255,0), 2)
+
+for candidate in candidates:
+    cv.drawContours(original_image, [candidate[0]], -1, candidate[3], 2)
 
 # Display the result
 #cv.imshow("Detected Rectangles", original_image)
-cv.waitKey(0)
-cv.destroyAllWindows()
+#cv.waitKey(0)
+#cv.destroyAllWindows()
+
+cv.imwrite("./20240916_113330.jpg", original_image)
+
+
+
+
+
+
+
+
