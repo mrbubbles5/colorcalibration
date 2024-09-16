@@ -6,8 +6,17 @@ Created on Sat Sep  7 09:48:37 2024
 @author: Justus Eggert
 """
 
+import math 
 import numpy as np
 import cv2 as cv
+
+class Trapzezoid:
+    def __init__(self, points, is_center, area, color):
+        self.points = points
+        self.is_center = is_center
+        self.area = area
+        self.color = color
+        
 
 
 def is_within(rectangle, point):
@@ -24,39 +33,51 @@ def is_within(rectangle, point):
     return False
 
 
+def calc_length(point):
+    return math.sqrt(pow(point[0],2)+pow(point[1],2))
+
+
 def intersetcs(current, candidate):
+    # An Algorithm for Judging Points Inside or Outside A Polygon
+    # Ye, Guangrui, Shiqi
+
+    points_len = len(current.points)
+    
+    for point in candidate.points:
+        f = 0
+        
+        for i,curr_point in enumerate(current.points):
+            if i == points_len-1:
+                border1 = 0
+            else:
+                border1 = i+1
+                
+            if i == 0:
+                border2 = -1
+            else:
+                border2 = i-1
+                
+            if (curr_point[0][0] < point[0][0] 
+                and current.points[border1][0][0]>=point[0][0]):
+                val = ((point[0][1]-curr_point[0][1])*(current.points[border1][0][0]-curr_point[0][0])
+                        -(current.points[border1][0][1]-curr_point[0][1])*(point[0][0]-curr_point[0][0]))
+                
+                if val>0:
+                    f+=1
+            
+            elif (curr_point[0][0] < point[0][0]
+                and current.points[border2][0][0]>=point[0][0]):                
+                val = ((point[0][1]-curr_point[0][1])*(current.points[border2][0][0]-curr_point[0][0])
+                       -(current.points[border2][0][1]-curr_point[0][1])*(point[0][0]-curr_point[0][0]))
+                    
+                if val>0:
+                    f+=1
+        
+        if f%2==1:
+            return True
     
     return False
-    
-    # current_pixels = get_pixels(current)
-    # candidate_pixels = get_pixels(candidate)
-    
-    # intersects = False
-    # intersect = current_pixels[np.in1d(current_pixels,candidate_pixels, assume_unique=True)]
-    
-    # if intersect==[]:
-    #     return False
-    
-    # return True
-    
-    
-    # for pixel in current_pixels:
-    #     for check_pixel in candidate_pixels:
-    #         if pixel == check_pixel:
-    #             intersects = True
-    #             break
-            
-    #     if intersects:
-    #         break
-    
-    
-    # # x1 = max(current[0][0][0][0], candidate[0][0][0][0])
-    # # y1 = max(current[0][0][0][1], candidate[0][0][0][1])
-    # # x2 = min(current[0][2][0][0], candidate[0][2][0][0])
-    # # y2 = min(current[0][2][0][1], candidate[0][2][0][1])
-    # # area = abs((x2-x1)*(y2-y1))
-    
-    # return intersects
+
     
 def calc_area(rectangle):
     return abs(0.5 * (
@@ -73,7 +94,7 @@ def get_delta(c1,c2,delta):
     return delta   
  
 
-def calc_bounding_rectangles(center, coordl, coordr,scale):
+def calc_point(center, coordl, coordr,scale):
     # calculates corner and the box with coordr
     
     deltal = (abs(coordl[0][0]-center[0][0]),
@@ -83,55 +104,42 @@ def calc_bounding_rectangles(center, coordl, coordr,scale):
     
     x_delta_r = scale * get_delta(center[0][0], coordr[0][0], deltar[0])
     x_delta_l = scale * get_delta(center[0][0], coordl[0][0], deltal[0])
-    
     y_delta_r = scale * get_delta(center[0][1], coordr[0][1], deltar[1])
-    y_delta_l = scale * get_delta(center[0][1], coordl[0][1], deltal[1])
-    
-    
+    y_delta_l = scale * get_delta(center[0][1], coordl[0][1], deltal[1])        
     pointax = center[0][0]
     pointay = center[0][1]
     
     pointax += x_delta_r + x_delta_l
     pointay += y_delta_r + y_delta_l
-        
-    pointbx = center[0][0]
-    pointby = center[0][1]
     
-    pointby += y_delta_r + y_delta_l 
-    
-    pointcx = center[0][0]
-    pointcy = center[0][1]
-    
-    pointcx += x_delta_r + x_delta_l
-    
-    pointdx = coordr[0][0]
-    pointdy = coordr[0][1]
-    
-    return [[[pointax,pointay], [pointbx, pointby], center[0], [pointcx, pointcy]],
-            [[pointbx, pointby], [pointdx, pointdy], coordr[0], center[0]]]
+    return [[pointax,pointay]]
 
 
 def calculate_oversized_boundingbox(rectangle):
-    a = calc_bounding_rectangles(rectangle[0], rectangle[3], rectangle[1], 1)
-    b = calc_bounding_rectangles(rectangle[1], rectangle[0], rectangle[2], 1)
-    c = calc_bounding_rectangles(rectangle[2], rectangle[1], rectangle[3], 1)
-    d = calc_bounding_rectangles(rectangle[3], rectangle[2], rectangle[0], 1)    
+    a = calc_point(rectangle[0], rectangle[3], rectangle[1], 1)
+    b = calc_point(rectangle[1], rectangle[0], rectangle[2], 1)
+    c = calc_point(rectangle[2], rectangle[1], rectangle[3], 1)
+    d = calc_point(rectangle[3], rectangle[2], rectangle[0], 1)    
     area = calc_area(rectangle)
     
-    return [np.array([a,b,c,d]),False,area,(0,0,0)]
+    # return [[np.array(a),False,area,(0,0,0)],
+    #         [np.array(b),False,area,(0,0,0)],
+    #         [np.array(c),False,area,(0,0,0)],
+    #         [np.array(d),False,area,(0,0,0)]]
+    return Trapzezoid(np.array([a,b,c,d]),False,area,(0,0,0))
 
 
 def collect_neighbours(center, candidates, color):
-    bounding_box = calculate_oversized_boundingbox(center[0])
+    bounding_box = calculate_oversized_boundingbox(center.points)
     
-    if not center[1]:
-        center[1]=True
-        center[3]=color
+    if not center.is_center:
+        center.is_center=True
+        center.color=color
         
         for neighbour in candidates:
             is_intersecting = intersetcs(bounding_box, neighbour)
             
-            if is_intersecting and 0.95 <= center[2]/neighbour[2] <= 1.05:
+            if is_intersecting and neighbour.area!=0 and 0.95 <= center.area/neighbour.area <= 1.05:
                 collect_neighbours(neighbour, candidates, color)
                 
     return bounding_box

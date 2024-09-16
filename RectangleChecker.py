@@ -15,6 +15,7 @@ import random
 import cv2 as cv
 
 import RectangleCheckerUtils as rcu
+from RectangleCheckerUtils import Trapzezoid
 
 
 plt.title("Test Image")
@@ -24,7 +25,7 @@ plt.ylabel("Y pixels scaling")
 # TODO: Add automated file reading and naming of results
 
 filename = "../2024_07_05_Fotolabor/IMG_6610_rotated.JPG" 
-filename2 = "../Pad-S9-Plus/20240902_113330.jpg"
+filename2 = "../Pad-S9-Plus/20240902_113614.jpg"
 image = mpimg.imread(filename)
 image2 = mpimg.imread(filename2)
 
@@ -79,7 +80,7 @@ for contour in all_contours:
         approx = cv.approxPolyDP(contour, 0.02 * perimeter, True)
         
 
-        # Calculate aspect ratio and bounding box
+        # Calculate aspect ratio and bounding box        
         if len(approx) == 4:
             a = [approx[0][0][0]-approx[1][0][0],approx[0][0][1]-approx[1][0][1]]
             a_length = math.sqrt(pow(a[0],2)+pow(a[1],2))
@@ -99,22 +100,24 @@ for contour in all_contours:
                 area = rcu.calc_area(approx)
                 
                 if area != 0.0:
-                    candidates.append([approx,False,area,(0,0,0)])
+                    candidates.append(Trapzezoid(approx,False,area,(255,255,0)))
                    
     
 
 for candidate in candidates:
-    if not candidate[1]:
+    if not candidate.is_center:
         color = (
             random.randrange(0,255,1),
             random.randrange(0,255,1),
             random.randrange(0,255,1))
         bb = rcu.collect_neighbours(candidate, candidates,color)
-        print("Point: " + str(candidate[0]) + ",\n BoundingBox: " + str(bb[0]))
-        cv.drawContours(original_image, [bb[0]], -1, (0,255,0), 2)
+        
+        # for box in bb:
+        #     cv.drawContours(original_image, box.points, -1, (255,255,255), 2)
+        cv.drawContours(original_image, [bb.points], -1, (0,255,0), 2)
 
 for candidate in candidates:
-    cv.drawContours(original_image, [candidate[0]], -1, candidate[3], 2)
+    cv.drawContours(original_image, [candidate.points], -1, candidate.color, 2)
 
 # Display the result
 #cv.imshow("Detected Rectangles", original_image)
