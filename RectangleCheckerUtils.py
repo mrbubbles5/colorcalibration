@@ -10,28 +10,24 @@ import math
 import numpy as np
 import cv2 as cv
 
-class Trapzezoid:
-    def __init__(self, points, is_center, area, color):
+class Trapezoid:
+    def __init__(self, points, is_center, area, color, neighbours):
         self.points = points
         self.is_center = is_center
         self.area = area
         self.color = color
+        self.neighbours = neighbours        
+        self.bounding_box = None
+        self.member_set = None
+
+class Member_Set:
+    def __init__(self):
+        self.amount = 0
+        self.members = []
         
-
-
-def is_within(rectangle, point):
-    
-    
-    
-    
-    if (rectangle[0][0][0] <= point[0][0] and
-        rectangle[1][0][0] <= point[0][0] and
-        rectangle[2][0][0] <= point[0][0] and
-        rectangle[3][0][0] <= point[0][0] 
-        ):
-        return True
-    return False
-
+    def add_member(self,member):
+        self.members.append(member)
+        self.amount += 1
 
 def calc_length(point):
     return math.sqrt(pow(point[0],2)+pow(point[1],2))
@@ -112,34 +108,63 @@ def calc_point(center, coordl, coordr,scale):
     pointax += x_delta_r + x_delta_l
     pointay += y_delta_r + y_delta_l
     
-    return [[pointax,pointay]]
+    if pointax < 0:
+        pointax=0
+    if pointay < 0:
+        pointay=0
+
+    return [[math.floor(pointax),math.floor(pointay)]]
 
 
 def calculate_oversized_boundingbox(rectangle):
-    a = calc_point(rectangle[0], rectangle[3], rectangle[1], 1)
-    b = calc_point(rectangle[1], rectangle[0], rectangle[2], 1)
-    c = calc_point(rectangle[2], rectangle[1], rectangle[3], 1)
-    d = calc_point(rectangle[3], rectangle[2], rectangle[0], 1)    
+    a = calc_point(rectangle[0], rectangle[3], rectangle[1], 1.25)
+    b = calc_point(rectangle[1], rectangle[0], rectangle[2], 1.25)
+    c = calc_point(rectangle[2], rectangle[1], rectangle[3], 1.25)
+    d = calc_point(rectangle[3], rectangle[2], rectangle[0], 1.25)    
     area = calc_area(rectangle)
     
     # return [[np.array(a),False,area,(0,0,0)],
     #         [np.array(b),False,area,(0,0,0)],
     #         [np.array(c),False,area,(0,0,0)],
     #         [np.array(d),False,area,(0,0,0)]]
-    return Trapzezoid(np.array([a,b,c,d]),False,area,(0,0,0))
+    return Trapezoid(np.array([a,b,c,d]),False,area,(0,0,0),[])
 
 
 def collect_neighbours(center, candidates, color):
     bounding_box = calculate_oversized_boundingbox(center.points)
-    
+    center.bounding_box = bounding_box 
+
     if not center.is_center:
         center.is_center=True
         center.color=color
         
         for neighbour in candidates:
+
+            if neighbour == center:
+                continue
             is_intersecting = intersetcs(bounding_box, neighbour)
-            
+
             if is_intersecting and neighbour.area!=0 and 0.95 <= center.area/neighbour.area <= 1.05:
+                
+                if not (neighbour in center.neighbours):
+                    center.neighbours.append(neighbour)
+                if not (center in neighbour.neighbours):
+                    neighbour.neighbours.append(center)
+                
                 collect_neighbours(neighbour, candidates, color)
                 
     return bounding_box
+
+
+def propagate_trapezoid(center, direction):
+	x_size = math.abs(center.points[0][0]-center.points[1][0])
+	y_size = math.abs(center.points[0][1]-center.points[-1][1])
+	edge_sizes = (x_size,y_size)
+    
+    #if len(center.neighbours)!=8:
+    #    for i in range(0,9):
+    #        for member in center.env.members:
+
+        
+
+

@@ -15,7 +15,7 @@ import random
 import cv2 as cv
 
 import RectangleCheckerUtils as rcu
-from RectangleCheckerUtils import Trapzezoid
+from RectangleCheckerUtils import *
 
 
 plt.title("Test Image")
@@ -91,33 +91,39 @@ for contour in all_contours:
             d = [approx[3][0][0]-approx[0][0][0],approx[3][0][1]-approx[0][0][1]]
             d_length = math.sqrt(pow(d[0],2)+pow(d[1],2))
             
-            if (0.75<=a_length/b_length<=1.25 and
-            0.75<=a_length/c_length<=1.25 and
-            0.75<=a_length/d_length<=1.25 and
-            0.75<=b_length/c_length<=1.25 and
-            0.75<=b_length/d_length<=1.25 and
-            0.75<=c_length/d_length<=1.25):
+            if (0.90<=a_length/b_length<=1.1 and
+            0.90<=a_length/c_length<=1.1 and
+            0.90<=a_length/d_length<=1.1 and
+            0.90<=b_length/c_length<=1.1 and
+            0.90<=b_length/d_length<=1.1 and
+            0.90<=c_length/d_length<=1.1):
                 area = rcu.calc_area(approx)
                 
                 if area != 0.0:
-                    candidates.append(Trapzezoid(approx,False,area,(255,255,0)))
+                    candidates.append(Trapezoid(approx,False,area,(255,255,0),[]))
                    
     
 
 for candidate in candidates:
     if not candidate.is_center:
+        memberset = Member_Set()
+        memberset.add_member(candidate)
+        candidate.member_set = memberset
         color = (
             random.randrange(0,255,1),
             random.randrange(0,255,1),
             random.randrange(0,255,1))
-        bb = rcu.collect_neighbours(candidate, candidates,color)
+        rcu.collect_neighbours(candidate, candidates,color)
         
         # for box in bb:
         #     cv.drawContours(original_image, box.points, -1, (255,255,255), 2)
-        cv.drawContours(original_image, [bb.points], -1, (0,255,0), 2)
+        
+        cv.drawContours(original_image, [candidate.bounding_box.points], -1, (0,255,0), 2)
 
 for candidate in candidates:
-    cv.drawContours(original_image, [candidate.points], -1, candidate.color, 2)
+    if len(candidate.neighbours)!=0:
+        #print(str(candidate.neighbours))
+        cv.drawContours(original_image, [candidate.points], -1, candidate.color, 2)
 
 # Display the result
 #cv.imshow("Detected Rectangles", original_image)
@@ -127,9 +133,4 @@ for candidate in candidates:
 cv.imwrite("./20240916_113330.jpg", original_image)
 
 
-
-
-
-
-
-
+    
