@@ -40,6 +40,9 @@ plt.show()
 input_image = cv.imread(filename2)
 original_image = input_image.copy()
 
+#Bilateral Filter
+input_image = cv.bilateralFilter(input_image,1,75,75)
+
 # Convert image to grayscale
 grayscale_image = cv.cvtColor(input_image, cv.COLOR_BGR2GRAY)
 #canny_image = cv.Canny(grayscale_image, 10, 50, None, 3)
@@ -103,11 +106,12 @@ for contour in all_contours:
                     candidates.append(Trapezoid(approx,False,area,(255,255,0),[]))
                    
     
-
+sets = []
 for candidate in candidates:
-    if not candidate.is_center:
+    if not candidate.is_start:
         memberset = Member_Set()
         memberset.add_member(candidate)
+        memberset.add_edge(candidate)
         candidate.member_set = memberset
         color = (
             random.randrange(0,255,1),
@@ -117,13 +121,25 @@ for candidate in candidates:
         
         # for box in bb:
         #     cv.drawContours(original_image, box.points, -1, (255,255,255), 2)
+        memberset.categorize_members()
         
+        if len(memberset.members)>1:
+            sets.append(memberset)    
+
         cv.drawContours(original_image, [candidate.bounding_box.points], -1, (0,255,0), 2)
 
-for candidate in candidates:
-    if len(candidate.neighbours)!=0:
-        #print(str(candidate.neighbours))
-        cv.drawContours(original_image, [candidate.points], -1, candidate.color, 2)
+for memberset in sets:
+    if len(memberset.members)>0:
+
+            
+        for member in memberset.members:
+            cv.drawContours(original_image, [member.points], -1, member.color, 2)
+
+
+#for candidate in candidates:
+#    if len(candidate.neighbours)!=0:
+#        #print(str(candidate.neighbours))
+#        cv.drawContours(original_image, [candidate.points], -1, candidate.color, 2)
 
 # Display the result
 #cv.imshow("Detected Rectangles", original_image)
