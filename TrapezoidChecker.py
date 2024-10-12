@@ -95,9 +95,14 @@ class Maybe:
 
 class Environment:
     found_trapezoids = int
+    color = (int,int,int)
+    measure = Measure
+    
     def __init__(self):
-        self.cell_construct = [[Empty() for j in range(0,11)] for i in range(0,7)]
+        self.cell_construct = [[Empty() for j in range(0,11)] for i in range(0,11)]
         self.found_trapezoids = 0
+        self.color = (0,0,0)
+        self.measure = None
 
     def add_element(self,i,j,ele):
         if not 0<=i<len(self.cell_construct) or not 0<=j<len(self.cell_construct[0]):
@@ -120,6 +125,7 @@ class Environment:
     
     def to_string(self):
         output = ""
+        color = (0,0,0)
         for j in range(0,len(self.cell_construct[0])):
             for i in range(0,len(self.cell_construct)):
                 member = self.cell_construct[i][j]
@@ -129,12 +135,15 @@ class Environment:
                 elif isinstance(member, Maybe):
                     output += "M, "
                 elif isinstance(member, Trapezoid):
+                    color = member.color
                     if member.is_start:
                         output += "*, "
                     else:
                         output += "T, "
             
             output += "\n"
+        output += str(color) + "\n"
+            
         
         return output
     
@@ -199,38 +208,30 @@ def includes_point(trapezoid, point):
     return False
 
 
-def find_neighbours(original_image, env: Environment, x:int, y:int, tra: Trapezoid, neighbours: list[Trapezoid]):
+def find_neighbours(env: Environment, x:int, y:int, tra: Trapezoid, neighbours: list[Trapezoid]):
     if not 0<=x<len(env.cell_construct) or not 0<=y<len(env.cell_construct[0]):
-        print(f"WARNING: tried access to cells with indices x: {x} and y: {y}")
+        print(f"WARNING: tried to access cells with indices x: {x} and y: {y}")
         return 
     
     if tra == None or not tra.is_registered:
         env.add_element(x, y, tra)
         
-        
-        
-        
-        
-        #print(env.to_string_curr(x,y))
-        
         if tra == None:
             return
-        
-        #cv.drawContours(original_image, [tra.points], -1, (0,255,0), 2)
-        
-       # name = f"{x}-{y}.jpeg"        
-        #cv.imwrite(name, original_image)
 
         if isinstance(tra, Trapezoid):
             for i in range(-1,2,1):
                 for j in range (-1,2,1):
+                    if not (0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[0])):
+                        print(f"WARNING: tried to access out of bound cells")
+                        return
                     if isinstance(env.cell_construct[x+i][y+j],Trapezoid):
                         continue
 
                     projection = [chop(add(tra.center[0],
                         add(
-                            skal_mult(1.2 * i, tra.measure.deltal[0]), 
-                            skal_mult(1.2 * j, tra.measure.deltar[0])
+                            skal_mult(1.2 * i, env.measure.deltal[0]), 
+                            skal_mult(1.2 * j, env.measure.deltar[0])
                         )))]
                     
                     for neighbour in neighbours:
@@ -238,16 +239,15 @@ def find_neighbours(original_image, env: Environment, x:int, y:int, tra: Trapezo
                             if not (i==0 and j==0):    
                                 if includes_point(neighbour, projection):
                                     neighbour.color = tra.color
-                                    find_neighbours(original_image, env, x+i, y+j, neighbour, neighbours)
+                                    find_neighbours(env, x+i, y+j, neighbour, neighbours)
                                     break
                     else:
-                        find_neighbours(original_image, env, x+i, y+j, None, neighbours)
-
+                        find_neighbours(env, x+i, y+j, None, neighbours)
+                        
 
 def interpolate_trapezoid(env: Environment, x:int, y:int):
+    # TODO: Does not work properly
     center = [0,0]
-    deltal = [0,0]
-    deltar = [0,0]
     l = 1/env.cell_construct[x][y].pointing_neighbours
 
     for i in range(-1,2,1):
@@ -255,20 +255,17 @@ def interpolate_trapezoid(env: Environment, x:int, y:int):
             if 0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[i]):
                 if not (i==0 and j==0):
                     if isinstance(env.cell_construct[x+i][y+j],Trapezoid):
-                        print(str(env.cell_construct[x+i][y+i].center[0]))
-                        center = add(center, env.cell_construct[x+i][y+j].center[0])
-                        deltal = add(deltal, env.cell_construct[x+i][y+j].measure.deltal[0])
-                        deltar = add(deltar, env.cell_construct[x+i][y+j].measure.deltar[0])     
+                        center = add(center, env.cell_construct[x+i][y+j].center[0])     
     
     center = chop(skal_mult(l, center))
-    deltal = chop(skal_mult(l, deltal))
-    deltar = chop(skal_mult(l, deltar))
+    deltal = env.measure.deltal[0]
+    deltar = env.measure.deltar[0]
     points = [
-        [chop(add(center, add(skal_mult(-1, deltal), skal_mult(-1, deltar))))],
-        [chop(add(center, add(skal_mult(-1, deltal), skal_mult(1, deltar))))],
-        [chop(add(center, add(skal_mult(1, deltal), skal_mult(1, deltar))))],
-        [chop(add(center, add(skal_mult(1, deltal), skal_mult(-1, deltar))))]]
-    tra = Trapezoid(np.array(points), False, (255,0,0))
+        [chop(add(center, add(skal_mult(-1/2, deltal), skal_mult(-1/2, deltar))))],
+        [chop(add(center, add(skal_mult(-1/2, deltal), skal_mult(1/2, deltar))))],
+        [chop(add(center, add(skal_mult(1/2, deltal), skal_mult(1/2, deltar))))],
+        [chop(add(center, add(skal_mult(1/2, deltal), skal_mult(-1/2, deltar))))]]
+    tra = Trapezoid(np.array(points), False, env.color)
     tra.is_registered = True
     env.cell_construct[x][y] = tra
     
