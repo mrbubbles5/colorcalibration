@@ -69,10 +69,11 @@ def sequenceComponentLabeling(img: Image) -> list:
     equivalenceList = {}
     label = 1
     shape = img.shape
+    scale = shape[0]*shape[1]
     components = np.zeros(shape, dtype=int)
     
-    print("    > first iteration over the image starting")
-    
+    print("    > first iteration over the image starting") 
+    print("      process: 0.00%")
     for x in range(shape[1]):
         for y in range(shape[0]):
             #if 1<=x and 1<=y:    
@@ -113,16 +114,17 @@ def sequenceComponentLabeling(img: Image) -> list:
                         
                         label += 1
     
-    #captureMisses(equivalenceList)
-    print("    > labeling of graphs starting")
+        status = round(((x+1)*(y+1))/scale*100,2) 
+        print(f"\033[A      process: {status}%  ")
 
+    print("    > labeling of graphs starting")
     labelConnectingComponents(equivalenceList)
-    lastLabel = 0
-    lastTranslation = 0
-    scale = shape[0]*shape[1]
-    
+
     print("    > second iteration over the image starting")
     print("      process: 0.00%")
+    lastLabel = 0
+    lastTranslation = 0
+    
     for x in range(shape[1]):
         for y in range(shape[0]):
             if components[y][x] != n:
@@ -146,7 +148,7 @@ class Component:
 
 
 def collectComponents(img:Image) -> list:
-    componentList = [[] for i in range(np.max(img))]
+    componentList = {} # [[] for i in range(np.max(img))]
     shape = img.shape
     latestComponent = None
     
@@ -154,8 +156,15 @@ def collectComponents(img:Image) -> list:
 
     for x in range(shape[1]):
         for y in range(shape[0]):
-            if img[y][x]!=0:
-                componentList[img[y][x]-1].append([x,y])
+            label = img[y][x]
+            if label != 0:
+                if label in componentList:
+                    pixels = componentList[label]
+                    pixels.append([x,y])
+                    componentList[label] = pixels
+                else:
+                    componentList[label] = [[x,y]]
+                #componentList[img[y][x]-1].append([x,y])
     
     print("    > collected components")
 
@@ -163,33 +172,51 @@ def collectComponents(img:Image) -> list:
 
 
 def filterComponentsByAreaPerimeterRatio(img, ratio, borderPoints, innerPoints):
-    for i in range(len(borderPoints)):
-        if i < len(innerPoints):
-            amountInnerPoints = len(innerPoints[i])
+    for c in borderPoints:
+        if c in innerPoints:
+            amountInnerPoints = len(innerPoints[c])
         else:
             amountInnerPoints = 0
-
-        if borderPoints[i] != []:
-            if amountInnerPoints/len(borderPoints[i]) < ratio:
-                if amountInnerPoints != 0:    
-                    for point in innerPoints[i]:
-                        img[point[1]][point[0]] = 0
-
-                for point in borderPoints[i]:
+    
+        if amountInnerPoints/len(borderPoints[c]) < ratio:
+            if amountInnerPoints != 0:
+                for point in innerPoints[c]:       
                     img[point[1]][point[0]] = 0
 
+            for point in borderPoints[c]:
+                img[point[1]][point[0]] = 0
+            
+    #for i in range(len(borderPoints)):
+    #    if i < len(innerPoints):
+    #        amountInnerPoints = len(innerPoints[i])
+    #    else:
+    #        amountInnerPoints = 0
+#
+    #    if borderPoints[i] != []:
+    #        if amountInnerPoints/len(borderPoints[i]) < ratio:
+    #            if amountInnerPoints != 0:    
+    #                for point in innerPoints[i]:
+    #                    img[point[1]][point[0]] = 0
+#
+    #            for point in borderPoints[i]:
+    #                img[point[1]][point[0]] = 0
 
-def filterComponentByMass(img: Image, components:list, mass:float):
-    filteredComponents = []
+
+def filterComponentByMass(img: Image, components:dict, mass:float):
+    filteredComponents = {}
+    #filteredComponents = []
     shape = img.shape
-    filteredImg = np.zeros(shape)
 
-    for component in components:
+    for c in components:
+        component = components[c]
+    #for component in components:
+        #if len(component)/(shape[0]*shape[1])>mass:
         if len(component)/(shape[0]*shape[1])>mass:
-            filteredComponents.append(component)
+            #filteredComponents.append(component)
+            filteredComponents[c] = component
         else:
             for point in component:
-                img[point[1]][point[0]] = 0
+                img[point[1]][point[0]] = np.uint(0)
             
     return (img, filteredComponents)
 
@@ -206,7 +233,9 @@ def erode(img):
                     if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
                         if img[y][x]!=img[y+j][x+i]:
                             erotionImg[y][x] = 0
-
+                    else:
+                        if img[y][x]!=0:
+                            erotionImg[y][x] = 0
     return erotionImg
 
 
@@ -226,28 +255,122 @@ def dilate4(img):
     return dilatationImg
 
 
-def dilate8(img, fillHoles):
-
+def dilateAndFill8(img):
     shape = img.shape
-    dilatationImg = img.copy()
-    color = 0
+    numberOfNeighbours = 0
+    dilatedImg = img.copy()
 
     for x in range(shape[1]):
         for y in range(shape[0]):
-            nNeighbours = 0
+            numberOfNeighbours = 0
 
             for i in range(-1,2):
                 for j in range(-1,2):
                     if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
                         if img[y+j][x+i]!=0:
-                             nNeighbours += 1
-                             color = img[y+j][x+i]   
+                            numberOfNeighbours += 1
+                            foundNeighbour = True
+                            
+                            if numberOfNeighbours > 3:
+                                break
+                if numberOfNeighbours > 3:
+                    break
             
-            if not fillHoles:
-                if nNeighbours > 0:
-                    dilatationImg[y][x] = color   
-            else:
-                if nNeighbours > 3:  
-                    img[y][x] = color
-                    dilatationImg[y][x] = color   
-    return dilatationImg
+            if numberOfNeighbours > 3:
+                img[y][x] = np.uint(255)   
+
+    return img
+
+
+def collectBorder(img, shape, fx, fy, x, y, label, n):
+    circle = [
+    (-1, -1), ( 0, -1), ( 1, -1),
+    ( 1,  0), ( 1,  1), 
+    ( 0,  1), (-1,  1), 
+    (-1,  0)]
+    
+    if fx == 0 and fy == 0:    
+        start = 2
+    else:
+        start = circle.index((fy,fx))
+    
+    for k in range(start - 7, start+1):
+        (i,j) = circle[k]
+        
+        if 0 <= x+i < shape[1] and 0 <= y+j < shape[0]:
+            if img[y+j][x+i] == label:
+                img[y][x] = 0
+                border = collectBorder(img, shape, -i, -j, x+i, y+j, label, n+1)
+                border[n] = [np.uint8(x),np.uint8(y)]
+                return border
+    else:
+        result = [[np.uint8(0),np.uint8(0)] for i in range(n+1)]    
+        result[n] = [x,y]
+        img[y][x] = 0
+        return result
+
+def collectOrderedBorders(img):
+    cImg = img.copy()
+    shape = img.shape
+    borders = {}
+
+    for x in range(shape[1]):
+        for y in range(shape[0]):
+            label = cImg[y][x]
+            if label != 0:
+                border = collectBorder(cImg, shape, 0, 0, x, y, label, 0)
+                
+                if label in borders:
+                    border = borders[label] + border
+            
+                borders[label] = border
+
+    return borders
+
+
+def matchBorders(labeledImage, components):
+    erodedImage = erode(labeledImage)
+    borders = labeledImage - erodedImage
+    borderComponents = collectOrderedBorders(borders)
+    
+    for c in components:
+        component = components[c]
+        
+        if c in borderComponents:
+            border = borderComponents[c]
+        else:
+            border = []
+
+        components[c] = (np.array(component), np.array(border))
+         
+    return components
+
+
+# Bundled functions 
+
+def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
+    print("    > start sequencing component labels")
+    labeledBinImage = sequenceComponentLabeling(img)
+    
+    print("    > filtering by inner area to perimeter ratio")
+    erodedBinImage = erode(labeledBinImage)
+    borderBinImage = labeledBinImage - erodedBinImage
+    borderPoints = collectComponents(borderBinImage)
+    innerPoints = collectComponents(erodedBinImage)
+
+    filterComponentsByAreaPerimeterRatio(img, areaPerimeterRatio, borderPoints, innerPoints)
+    
+    print("    > filling holes")
+    img = dilateAndFill8(img)
+    labeledBinImage = sequenceComponentLabeling(img)
+    components = collectComponents(labeledBinImage)
+
+    print("    > filtering by total mass")
+    (img, components) = filterComponentByMass(img, components, massRatio)
+    
+    print("    > collecting borders")
+    components = matchBorders(labeledBinImage, components)
+
+    return (img, components)
+    
+

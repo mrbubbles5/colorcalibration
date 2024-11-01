@@ -17,26 +17,9 @@ import math
 from  random import *
 import cv2 as cv
 
-#import RectangleCheckerUtils as rcu
-#from RectangleCheckerUtils import *
 from TrapezoidChecker import *
 from Component import *
-# plt.title("Test Image")
-# plt.xlabel("X pixel scaling")
-# plt.ylabel("Y pixels scaling")
 
-# TODO: Add automated file reading and naming of results
-
-#filename = "../2024_07_05_Fotolabor/IMG_6610_rotated.JPG" 
-#filename2 = "../Pad-S9-Plus/20240902_113614.jpg"
-# image = mpimg.imread(filename)
-# image2 = mpimg.imread(filename2)
-
-# plt.imshow(image)
-# plt.show()
-
-# plt.imshow(image2)
-# plt.show()
 
 
 tar_dir = "../tests/target/"
@@ -59,20 +42,11 @@ for picturename in pictures:
     # Read the input image
     input_image = cv.imread(filename)
     original_image = input_image.copy()
-    
-    
-    #Bilateral Filter
-    #input_image = cv.bilateralFilter(input_image,1,75,75)
-    
+
+    # Split color room   
     hsv = cv.cvtColor(input_image,cv.COLOR_RGB2HSV)
     splitted = cv.split(hsv)
-    
-    
-    # for i in range(0,len(splitted)):
-    #     #hsv_image = hsv[i]
-    #     name= "./splitted_hsv_{0}.jpg".format(i) 
-    #     cv.imwrite(name, splitted[i])
-    
+       
     start = time.time() 
     
     shape = input_image.shape
@@ -85,27 +59,28 @@ for picturename in pictures:
     #components = collectComponents(adaptive_threshold_image)    
     #(adaptive_threshold_image, filteredComponents) = filterComponentByMass(adaptive_threshold_image, components, .00001)
 
-    print("    > start sequencing component labels") 
-    labeledBinImage = sequenceComponentLabeling(adaptive_threshold_image)
-    print("    > filtering by area to perimeter ratio starting")
-    erodedBinImage = erode(labeledBinImage)
-    borderBinImage = labeledBinImage - erodedBinImage
-    borderPoints = collectComponents(borderBinImage)
-    innerPoints = collectComponents(erodedBinImage)
+    #print("    > start sequencing component labels") 
+    #labeledBinImage = sequenceComponentLabeling(adaptive_threshold_image)
+    #print("    > filtering by inner area to perimeter ratio")
+    #erodedBinImage = erode(labeledBinImage)
+    #borderBinImage = labeledBinImage - erodedBinImage
+    #borderPoints = collectComponents(borderBinImage)
+    #innerPoints = collectComponents(erodedBinImage)
     
-    filterComponentsByAreaPerimeterRatio(adaptive_threshold_image, .5, borderPoints, innerPoints)
-    print("    > filling holes")
-    dilate8(adaptive_threshold_image, True)
-    erode(adaptive_threshold_image)
-    components = collectComponents(adaptive_threshold_image)    
-    (adaptive_threshold_image, filteredComponents) = filterComponentByMass(adaptive_threshold_image, components, .00001)    
-
-
-    for component in filteredComponents:
-        color = (randint(0,256),randint(0,256),randint(0,256))
-         
-        for point in component:
-            original_image[point[1]][point[0]] = color
+    #filterComponentsByAreaPerimeterRatio(adaptive_threshold_image, .5, borderPoints, innerPoints)
+    #print("    > filling holes")
+    #adaptive_threshold_image = dilateAndFill8(adaptive_threshold_image)
+    ##erode(adaptive_threshold_image)
+    #labeledBinImage = sequenceComponentLabeling(adaptive_threshold_image)
+    #components = collectComponents(labeledBinImage)    
+    
+    #print("    > filtering by total mass")
+    #(adaptive_threshold_image, components) = filterComponentByMass(adaptive_threshold_image, components, .00001)    
+    #for component in filteredComponents:
+    #    color = (randint(0,256),randint(0,256),randint(0,256))
+    #     
+    #    for point in component:
+    #        original_image[point[1]][point[0]] = color
 
     #print("    > filling holes")
     #adaptive_threshold_image = dilatation(adaptive_threshold_image)
@@ -113,14 +88,15 @@ for picturename in pictures:
     #adaptive_threshold_image = erode(adaptive_threshold_image, true)
     #adaptive_threshold_image = dilatation(adaptive_threshold_image)
     #adaptive_threshold_image = erode(adaptive_threshold_image)
+    (adaptive_threshold_image, components) = collectRelevantComponentsAndBorders(adaptive_threshold_image, 0.5, .00001)   
     
-    print("    > collected all components")
+    print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptive_threshold_image)
         
     # Find all the contours
-    all_contours, hierarchy = cv.findContours(
-        adaptive_threshold_image, cv.RETR_LIST, cv.CHAIN_APPROX_NONE
-    )
+    #all_contours, hierarchy = cv.findContours(
+    #    adaptive_threshold_image, cv.RETR_LIST, cv.CHAIN_APPROX_NONE
+    #)
     
     
     #cv.imwrite("./bin.jpg", binary_image)
@@ -131,30 +107,26 @@ for picturename in pictures:
     candidates_area = 0
     rect_trapezoids = 0
     
-    print(f"    > found {len(all_contours)} contours")
+    print(f"    > found {len(components)} contours")
 
     # Loop through individual contours
-    for contour in all_contours:      
+    for c in components:
+        (component, contour) = components[c]
+    #for contour in all_contours:
+        #TODO: Loop through all components and calculate border for that
+
         if len(contour)>4:
             
             # Approximate length of contour
-            perimeter = cv.arcLength(contour, True)
-            
+            transformedContour = np.array([[p] for p in contour])
+            perimeter = cv.arcLength(transformedContour, True)
+
             #Calculates defining points of 
             #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
-            approx = cv.approxPolyDP(contour, 0.05 * perimeter, True)
-            #approx = cv.approxPolyDP(approx, 0.2 * perimeter, True)
-            
-            #if len(approx) == 5 or len(approx)<4:
-            #if len(approx)!=4:
-            #    cv.drawContours(original_image,contour,-1,(0,255,0),1)
-            #    for p in approx:
-            #        original_image[p[0][1]][p[0][0]]=(255,0,0) 
+            approx = cv.approxPolyDP(contour, 0.05*perimeter, True)
 
-            #cv.drawContours(original_image,contour,-1,(0,255,0),1)
-            #for p in approx:
-            #    original_image[p[0][1]][p[0][0]]=(255,0,0) 
-
+            for p in contour:
+                original_image[p[1]][p[0]] = (np.uint8(0),np.uint8(255),np.uint8(0))
 
             # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
@@ -176,12 +148,24 @@ for picturename in pictures:
                     
                 if (
                 0.90<=a_length/c_length<=1.1 and
-                #0.70<=a_length/d_length<=1.3 and
-                #0.70<=b_length/c_length<=1.3 and
                 0.90<=b_length/d_length<=1.1):
-                #0.70<=c_length/d_length<=1.3):
-                    #cv.drawContours(original_image,contour,-1,(0,0,255),1)
-                    candidate = Trapezoid(approx,False,(randint(0,256),randint(0,256),randint(0,256)))
+                    #foundComponent = False
+                    #candidate = None
+                    #for component in components: 
+                    #    c = [(p[0],p[1]) for p in component]
+
+                    #    for point in approx:
+                    #        if (point[0][0],point[0][1]) in c:
+                    #            foundComponent = True
+                    #            candidate = TrapezoidComponent(component,approx)
+                    #            break
+                    #        if foundComponent:
+                    #            break
+                    #    if foundComponent:
+                    #        break                              
+                    
+                    candidate = TrapezoidComponent(component, contour, approx)
+                    #candidate = Trapezoid(approx,False,yi((randint(0,256),randint(0,256),randint(0,256)))
                     rect_trapezoids += 1  
                     candidates_area += candidate.area
                     
@@ -208,10 +192,11 @@ for picturename in pictures:
     print("      process: 0.00\t%")
     
     for candidate in trapezoids:
-        if not candidate.is_start and not candidate.is_registered:
+        if not candidate.isStart and not candidate.isRegistered:
             env = Environment()
-            candidate.is_start = True
-            env.color = candidate.color
+            candidate.isStart = True
+            #env.color = candidate.color
+            env.color = (randint(0,256),randint(0,256),randint(0,256))
             env.measure = candidate.measure
             
             find_neighbours(original_image, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
@@ -221,20 +206,23 @@ for picturename in pictures:
             if env.found_trapezoids>=1:
                 sets.append(env)
             status = round(process/number_trapezoids*100,2)    
-            print(f"\033[A      process: {status}%  ") 
+            print(f"\033[A      process: {status}%  ")
+
     for env in sets:
-        
-        #print(env.to_string())      
-        
         for i in range(len(env.cell_construct)):
             for j in range(len(env.cell_construct[i])):
                 member = env.cell_construct[i][j]
                 
                 if isinstance(member,Trapezoid):
-                    if member.is_start:
+                    if member.isStart:
                         cv.drawContours(original_image, [member.points], -1, (0,255,0), 1)
                     else:
                         cv.drawContours(original_image, [member.points], -1, member.color, 1)
+                if isinstance(member,TrapezoidComponent):
+                    if member.isStart:
+                        cv.drawContours(original_image, [member.contour], -1, (0,255,0), 1)
+                    else:
+                        cv.drawContours(original_image, [member.contour], -1, member.color, 1)
                 elif isinstance(member, Maybe):
                     if member.pointing_neighbours>=4:
                         member = interpolate_trapezoid(env, i, j)

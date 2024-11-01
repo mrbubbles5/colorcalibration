@@ -7,7 +7,7 @@ import cv2 as cv
 
 Vector = list[float]
 
-def skal_mult(l: float, v: Vector):
+def scalMult(l: float, v: Vector):
     return [l * element for element in v]
 
 def chop(v:Vector):
@@ -19,10 +19,13 @@ def add(u:Vector, v:Vector):
 
 Point = list[Vector]
 
-def get_x(v: Vector):
+def pointZero():
+    return [[0.0,0.0]]
+
+def getx(v: Vector):
     return v[0][0]
 
-def get_y(v: Vector):
+def gety(v: Vector):
     return v[0][1]
 
 
@@ -56,8 +59,8 @@ class Measure:
         self.deltar = deltar
 
 class Trapezoid:
-    is_registered = bool
-    is_start = bool
+    isRegistered = bool
+    isStart = bool
     
     area = float
     color = (int,int,int)
@@ -65,10 +68,10 @@ class Trapezoid:
     measure = Measure
     points = PointsList
 
-    def __init__(self, points, is_start, color):
+    def __init__(self, points, isStart, color):
         self.points = np.array(order_points(points))
-        self.is_start = is_start
-        self.is_registered = False
+        self.isStart = isStart
+        self.isRegistered = False
         self.color = color
         self.area=abs(0.5 * (
             (self.points[0][0][0]*self.points[1][0][1]-self.points[0][0][1]*self.points[1][0][0])
@@ -80,11 +83,42 @@ class Trapezoid:
             math.floor(0.25 * (self.points[0][0][1]+self.points[1][0][1]+self.points[2][0][1]+self.points[3][0][1]))  
         ]]  
         
-        deltal = [[abs(get_x(self.points[-1]) - get_x(self.points[0])),
-            abs(get_y(self.points[-1]) - get_y(self.points[0]))]]
-        deltar = [[abs(get_x(self.points[1]) - get_x(self.points[0])),
-            abs(get_y(self.points[1]) - get_y(self.points[0]))]]
+        deltal = [[abs(getx(self.points[-1]) - getx(self.points[0])),
+            abs(gety(self.points[-1]) - gety(self.points[0]))]]
+        deltar = [[abs(getx(self.points[1]) - getx(self.points[0])),
+            abs(gety(self.points[1]) - gety(self.points[0]))]]
         
+        self.measure = Measure(deltal, deltar)
+
+class TrapezoidComponent:
+    isRegistered = bool
+    isStart = bool
+
+    area = int
+    center = Point
+    contour = PointsList
+    corners = PointsList
+    pixels = PointsList
+
+    def __init__(self, pixels, contour, corners):
+        self.isRegistered = False
+        self.isStart = False
+        
+        self.area = len(pixels)
+        self.pixels = pixels
+        self.contour = contour
+        self.corners = corners
+
+        self.center = pointZero()
+        self.center = [chop(self.center[0])] 
+        for point in pixels:
+            self.center = [chop(add(point, self.center[0]))]
+        self.center = scalMult
+        
+        deltal = [[abs(getx(self.corners[-1]) - getx(self.corners[0])),
+            abs(gety(self.corners[-1]) - gety(self.corners[0]))]]
+        deltar = [[abs(getx(self.corners[1]) - getx(self.corners[0])),
+            abs(gety(self.corners[1]) - gety(self.corners[0]))]] 
         self.measure = Measure(deltal, deltar)
 
 class Maybe:
@@ -119,7 +153,12 @@ class Environment:
                 return
         elif isinstance(ele,Trapezoid):
             if not isinstance(self.cell_construct[i][j], Trapezoid):
-                 ele.is_registered = True
+                 ele.isRegistered = True
+                 self.cell_construct[i][j] = ele
+                 self.found_trapezoids += 1
+        elif isinstance(ele,TrapezoidComponent):
+            if not isinstance(self.cell_construct[i][j], TrapezoidComponent):
+                 ele.isRegistered = True
                  self.cell_construct[i][j] = ele
                  self.found_trapezoids += 1
     
@@ -136,7 +175,13 @@ class Environment:
                     output += "M, "
                 elif isinstance(member, Trapezoid):
                     color = member.color
-                    if member.is_start:
+                    if member.isStart:
+                        output += "*, "
+                    else:
+                        output += "T, "
+                elif isinstance(member,TrapezoidComponent):
+                    color = member.color
+                    if member.isStart:
                         output += "*, "
                     else:
                         output += "T, "
@@ -161,14 +206,15 @@ class Environment:
                     output += "M, "
                 elif isinstance(member, Trapezoid):
                     output += "T, "
-            
+                elif isinstance(member, TrapezoidComponent):
+                    output += "T, " 
             output += "\n"
         
         return output
         
 
 
-def includes_point(trapezoid, point):
+def includes_point_RayCast(trapezoid, point):
 # An Algorithm for Judging Points Inside or Outside A Polygon
 # Ye, Guangrui, Shiqi
 
@@ -208,17 +254,66 @@ def includes_point(trapezoid, point):
     return False
 
 
-def find_neighbours(env: Environment, x:int, y:int, tra: Trapezoid, neighbours: list[Trapezoid]):
+def includesPoint(trapezoid, point):
+    if point in trapezoid.pixels:
+        return True 
+
+    return False
+
+
+def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent, neighbours:list[TrapezoidComponent]):
     if not 0<=x<len(env.cell_construct) or not 0<=y<len(env.cell_construct[0]):
         print(f"WARNING: tried to access cells with indices x: {x} and y: {y}")
         return 
     
-    if tra == None or not tra.is_registered:
+    if tra == None or not tra.isRegistered:
         env.add_element(x, y, tra)
         
         if tra == None:
             return
+   
+        if isinstance(tra, TrapezoidComponent):
+            for i in range(-1,2,1):
+                for j in range (-1,2,1):
+                    if not (0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[0])):
+                        print(f"WARNING: tried to access out of bound cells")
+                        return
+                    if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
+                        continue
 
+                    projection = [chop(add(tra.center[0],
+                        add(
+                            scalMult(1.2 * i, env.measure.deltal[0]), 
+                            scalMult(1.2 * j, env.measure.deltar[0])
+                        )))]
+
+                    if 0<=projection[0][0]<img.shape[1] and 0<=projection[0][1]<img.shape[0]:
+                        img[projection[0][1]][projection[0][0]] = env.color
+                    
+                    for k,neighbour in enumerate(neighbours):
+                        if not neighbour.isRegistered and not neighbour.isStart:
+                            if not (i==0 and j==0):    
+                                if includesPoint(neighbour, projection) and 0.95<tra.area/neighbour.area<1.05:
+                                    neighbour.color = tra.color
+                                    #neighbours.pop(k)
+                                    cv.drawContours(img,np.array([[projection,tra.center]]),-1,tra.color,1)
+                                    findNeighboursTC(img,env, x+i, y+j, neighbour, neighbours)
+                                    break
+                    else:
+                        findNeighboursTC(img,env, x+i, y+j, None, neighbours)
+
+
+def find_neighbours(img, env: Environment, x:int, y:int, tra: Trapezoid, neighbours: list[Trapezoid]):
+    if not 0<=x<len(env.cell_construct) or not 0<=y<len(env.cell_construct[0]):
+        print(f"WARNING: tried to access cells with indices x: {x} and y: {y}")
+        return 
+    
+    if tra == None or not tra.isRegistered:
+        env.add_element(x, y, tra)
+        
+        if tra == None:
+            return
+   
         if isinstance(tra, Trapezoid):
             for i in range(-1,2,1):
                 for j in range (-1,2,1):
@@ -230,19 +325,24 @@ def find_neighbours(env: Environment, x:int, y:int, tra: Trapezoid, neighbours: 
 
                     projection = [chop(add(tra.center[0],
                         add(
-                            skal_mult(1.2 * i, env.measure.deltal[0]), 
-                            skal_mult(1.2 * j, env.measure.deltar[0])
+                            scalMult(1.2 * i, env.measure.deltal[0]), 
+                            scalMult(1.2 * j, env.measure.deltar[0])
                         )))]
+
+                    if 0<=projection[0][0]<len(img[0]) and 0<=projection[0][1]<len(img):
+                        img[projection[0][1]][projection[0][0]] = env.color
                     
-                    for neighbour in neighbours:
-                        if not neighbour.is_registered:
+                    for k,neighbour in enumerate(neighbours):
+                        if not neighbour.isRegistered and not neighbour.isStart:
                             if not (i==0 and j==0):    
-                                if includes_point(neighbour, projection):
+                                if includesPoint(neighbour, projection) and 0.95<tra.area/neighbour.area<1.05:
                                     neighbour.color = tra.color
-                                    find_neighbours(env, x+i, y+j, neighbour, neighbours)
+                                    #neighbours.pop(k)
+                                    cv.drawContours(img,np.array([[projection,tra.center]]),-1,tra.color,1)
+                                    find_neighbours(img,env, x+i, y+j, neighbour, neighbours)
                                     break
                     else:
-                        find_neighbours(env, x+i, y+j, None, neighbours)
+                        find_neighbours(img,env, x+i, y+j, None, neighbours)
                         
 
 def interpolate_trapezoid(env: Environment, x:int, y:int):
@@ -257,16 +357,16 @@ def interpolate_trapezoid(env: Environment, x:int, y:int):
                     if isinstance(env.cell_construct[x+i][y+j],Trapezoid):
                         center = add(center, env.cell_construct[x+i][y+j].center[0])     
     
-    center = chop(skal_mult(l, center))
+    center = chop(scalMult(l, center))
     deltal = env.measure.deltal[0]
     deltar = env.measure.deltar[0]
     points = [
-        [chop(add(center, add(skal_mult(-1/2, deltal), skal_mult(-1/2, deltar))))],
-        [chop(add(center, add(skal_mult(-1/2, deltal), skal_mult(1/2, deltar))))],
-        [chop(add(center, add(skal_mult(1/2, deltal), skal_mult(1/2, deltar))))],
-        [chop(add(center, add(skal_mult(1/2, deltal), skal_mult(-1/2, deltar))))]]
+        [chop(add(center, add(scalMult(-1/2, deltal), scalMult(-1/2, deltar))))],
+        [chop(add(center, add(scalMult(-1/2, deltal), scalMult(1/2, deltar))))],
+        [chop(add(center, add(scalMult(1/2, deltal), scalMult(1/2, deltar))))],
+       [chop(add(center, add(scalMult(1/2, deltal), scalMult(-1/2, deltar))))]]
     tra = Trapezoid(np.array(points), False, env.color)
-    tra.is_registered = True
+    tra.isRegistered = True
     env.cell_construct[x][y] = tra
     
     return tra
