@@ -222,20 +222,23 @@ def filterComponentByMass(img: Image, components:dict, mass:float):
 
 
 def erode(img):
-    # 4 neighbourhood 
-    erotionImg = img.copy()
+    circle = [
+    ( 0, -1), 
+    ( 1,  0), 
+    ( 0,  1), 
+    (-1,  0)]
+    erotionImg = np.array(img, copy=True, dtype=int)
     shape = img.shape
     
     for x in range(shape[1]):
         for y in range(shape[0]):
-            for i in [-1,1]:
-                for j in [-1,1]:
-                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-                        if img[y][x]!=img[y+j][x+i]:
-                            erotionImg[y][x] = 0
-                    else:
-                        if img[y][x]!=0:
-                            erotionImg[y][x] = 0
+            for (i,j) in circle:
+                if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
+                    if img[y][x]!=img[y+j][x+i]:
+                        erotionImg[y][x] = 0
+                else:
+                    if img[y][x]!=0:
+                        erotionImg[y][x] = 0
     return erotionImg
 
 
@@ -257,9 +260,11 @@ def dilate4(img):
 
 def dilateAndFill8(img):
     shape = img.shape
+    scale = shape[0]*shape[1]
     numberOfNeighbours = 0
     dilatedImg = img.copy()
-
+    
+    print("      process: 0.00%")
     for x in range(shape[1]):
         for y in range(shape[0]):
             numberOfNeighbours = 0
@@ -271,18 +276,94 @@ def dilateAndFill8(img):
                             numberOfNeighbours += 1
                             foundNeighbour = True
                             
-                            if numberOfNeighbours > 3:
+                            if numberOfNeighbours > 4:
                                 break
-                if numberOfNeighbours > 3:
+                if numberOfNeighbours > 4:
                     break
             
-            if numberOfNeighbours > 3:
+            if numberOfNeighbours > 4:
                 img[y][x] = np.uint(255)   
-
+        
+        status = round(((x+1)*(y+1))/scale*100,2) 
+        print(f"\033[A      process: {status}%  ")
     return img
 
 
-def collectBorder(img, shape, fx, fy, x, y, label, n):
+def populateHole(img, shape, label, component, ratio, n, x, y):
+    n += 1
+
+    if n > len(component[0]) * ratio: return -1
+
+    img[y][x] = -1
+    circle = [
+    (-1, -1), ( 0, -1), ( 1, -1),
+    ( 1,  0), ( 1,  1), 
+    ( 0,  1), (-1,  1), 
+    (-1,  0)]
+
+    for (i,j) in circle:
+        if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
+            if img[y+j][x+i]==0:
+                n = populateHole(img, shape, label, component, ratio, n, x+i, y+j)
+
+
+                if n == -1:
+                    img[y][x] = 0
+                    return n
+                else:
+                    component[0].append([x,y])
+    
+    img[y][x] = label
+    return n
+
+
+def fillHoles(img, components):
+    circle = [
+    (-1, -1), ( 0, -1), ( 1, -1),
+    ( 1,  0), ( 1,  1), 
+    ( 0,  1), (-1,  1), 
+    (-1,  0)]
+    shape = img.shape
+    
+    for c in components:
+        component = components[c]
+        outerBorder = component[1]
+        innerBorders = component[2]
+        
+        for border in innerBorders:
+            if len(outerBorder)==0: break
+            if len(border)/len(outerBorder) <= 0.5:
+                for point in border:
+                    [x,y] = point
+    
+                    for (i,j) in circle:
+                        if 0<=x+i<shape[1] and 0<=y+j<shape[0]:    
+                            if img[y+j][x+i]==0:
+                                populateHole(img, shape, c, component, 0.5, 0, x+i, y+j)
+    
+        components[c] = component
+    return img
+
+
+def collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole):
+    if 0 <= x+i < shape[1] and 0 <= y+j < shape[0]:
+        ref = img[y+j][x+i]
+        
+        if ref==-1 and startX == x+i and startY == y+j:        
+            result = [[0,0] for i in range(n+1)]    
+            result[n] = [x,y]
+            return result
+        
+        if ref == label:
+            border = collectBorder(img, shape, startX, startY, -i, -j, x+i, y+j, label, n+1, isHole)
+            if border != []: border[n] = [x,y]
+            return border
+        
+    return []
+        
+    
+
+def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
     circle = [
     (-1, -1), ( 0, -1), ( 1, -1),
     ( 1,  0), ( 1,  1), 
@@ -290,24 +371,33 @@ def collectBorder(img, shape, fx, fy, x, y, label, n):
     (-1,  0)]
     
     if fx == 0 and fy == 0:    
-        start = 2
+        start = 0
     else:
-        start = circle.index((fy,fx))
-    
-    for k in range(start - 7, start+1):
-        (i,j) = circle[k]
+        start = circle.index((fx,fy))
         
-        if 0 <= x+i < shape[1] and 0 <= y+j < shape[0]:
-            if img[y+j][x+i] == label:
-                img[y][x] = 0
-                border = collectBorder(img, shape, -i, -j, x+i, y+j, label, n+1)
-                border[n] = [np.uint8(x),np.uint8(y)]
-                return border
+    img[y][x] = -1
+    
+    if isHole:
+        for k in range(start-1, start - 9, -1):
+            (i,j) = circle[k]
+            border = collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole)
+            if border != []: break
+        else:
+            result = [[0,0] for i in range(n+1)]    
+            result[n] = [x,y]
+            return result
     else:
-        result = [[np.uint8(0),np.uint8(0)] for i in range(n+1)]    
-        result[n] = [x,y]
-        img[y][x] = 0
-        return result
+        for k in range(start - 7, start):
+            (i,j) = circle[k]
+            border = collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole)
+            if border != []: break 
+        else:
+            result = [[0,0] for i in range(n+1)]    
+            result[n] = [x,y]
+            return result
+
+    return border
+
 
 def collectOrderedBorders(img):
     cImg = img.copy()
@@ -317,13 +407,22 @@ def collectOrderedBorders(img):
     for x in range(shape[1]):
         for y in range(shape[0]):
             label = cImg[y][x]
-            if label != 0:
-                border = collectBorder(cImg, shape, 0, 0, x, y, label, 0)
+            if label != 0 and label != -1:
+                isHole = label in borders
+                border = collectBorder(cImg, shape, x, y, 0, 0, x, y, label, 0, isHole)
                 
                 if label in borders:
-                    border = borders[label] + border
+                    t = borders[label]    
+                    
+                    if  border != [] and (   border[0][0]-border[-1][0] in [-1,1] and 
+                            border[0][1]-border[-1][1] in [-1,1]):
+                        t[1].append(border)
+                    border = t[0]
+                    innerborder = t[1]
+                else:
+                    innerborder = []
             
-                borders[label] = border
+                borders[label] = (border, innerborder)
 
     return borders
 
@@ -332,19 +431,27 @@ def matchBorders(labeledImage, components):
     erodedImage = erode(labeledImage)
     borders = labeledImage - erodedImage
     borderComponents = collectOrderedBorders(borders)
-    
+    matchedComponents = {}
+
     for c in components:
         component = components[c]
         
         if c in borderComponents:
-            border = borderComponents[c]
+            border = borderComponents[c][0]
+            holes = borderComponents[c][1]
         else:
             border = []
+            holes = []
 
-        components[c] = (np.array(component), np.array(border))
-         
-    return components
+        matchedComponents[c] = (component, border, holes)
+    
+    return matchedComponents
 
+
+def updateImage(labeledBinImage):
+    img = np.where(np.uint64(labeledBinImage)==np.uint64(0), labeledBinImage, np.uint8(255))
+    
+    return img
 
 # Bundled functions 
 
@@ -354,23 +461,28 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
     
     print("    > filtering by inner area to perimeter ratio")
     erodedBinImage = erode(labeledBinImage)
-    borderBinImage = labeledBinImage - erodedBinImage
+    borderBinImage = labeledBinImage.copy() - erodedBinImage
     borderPoints = collectComponents(borderBinImage)
     innerPoints = collectComponents(erodedBinImage)
 
-    filterComponentsByAreaPerimeterRatio(img, areaPerimeterRatio, borderPoints, innerPoints)
+    filterComponentsByAreaPerimeterRatio(labeledBinImage, areaPerimeterRatio, borderPoints, innerPoints)
     
-    print("    > filling holes")
-    img = dilateAndFill8(img)
-    labeledBinImage = sequenceComponentLabeling(img)
+    #img = dilateAndFill8(img)
+    #labeledBinImage = sequenceComponentLabeling(img)
     components = collectComponents(labeledBinImage)
 
     print("    > filtering by total mass")
-    (img, components) = filterComponentByMass(img, components, massRatio)
+    (labeledBinImage, components) = filterComponentByMass(labeledBinImage, components, massRatio)
     
     print("    > collecting borders")
     components = matchBorders(labeledBinImage, components)
-
-    return (img, components)
+    
+    print("    > filling holes")
+    labeledBinImage = fillHoles(labeledBinImage, components)
+    components = matchBorders(labeledBinImage, components)
+    labeledBinImage = fillHoles(labeledBinImage, components)
+    filteredImage = updateImage(labeledBinImage) 
+    
+    return (filteredImage, components)
     
 

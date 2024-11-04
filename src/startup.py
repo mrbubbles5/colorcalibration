@@ -76,11 +76,6 @@ for picturename in pictures:
     
     #print("    > filtering by total mass")
     #(adaptive_threshold_image, components) = filterComponentByMass(adaptive_threshold_image, components, .00001)    
-    #for component in filteredComponents:
-    #    color = (randint(0,256),randint(0,256),randint(0,256))
-    #     
-    #    for point in component:
-    #        original_image[point[1]][point[0]] = color
 
     #print("    > filling holes")
     #adaptive_threshold_image = dilatation(adaptive_threshold_image)
@@ -92,7 +87,19 @@ for picturename in pictures:
     
     print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptive_threshold_image)
+    #cv.imwrite("./result/bin/" + "prefilled_reduced_" +picturename+fformat, pf)
+    
+    for c in components:
+        color = (np.uint8(randint(0,256)),np.uint8(randint(0,256)),np.uint8(randint(0,256)))
+        component = components[c]
         
+        for point in component[0]:
+            original_image[point[1]][point[0]] = color
+    
+
+    erodeImage = erode(adaptive_threshold_image)
+    borders = adaptive_threshold_image - erodeImage
+    cv.imwrite("./result/bin/borders" + picturename  + ".jpg", borders)    
     # Find all the contours
     #all_contours, hierarchy = cv.findContours(
     #    adaptive_threshold_image, cv.RETR_LIST, cv.CHAIN_APPROX_NONE
@@ -111,22 +118,21 @@ for picturename in pictures:
 
     # Loop through individual contours
     for c in components:
-        (component, contour) = components[c]
+        (component, contour, _) = components[c]
     #for contour in all_contours:
         #TODO: Loop through all components and calculate border for that
 
         if len(contour)>4:
             
             # Approximate length of contour
-            transformedContour = np.array([[p] for p in contour])
-            perimeter = cv.arcLength(transformedContour, True)
+            perimeter = len(contour)#cv.arcLength(transformedContour, True)
 
             #Calculates defining points of 
             #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
-            approx = cv.approxPolyDP(contour, 0.05*perimeter, True)
+            approx = cv.approxPolyDP(np.array([contour]), 0.05*perimeter, True)
 
             for p in contour:
-                original_image[p[1]][p[0]] = (np.uint8(0),np.uint8(255),np.uint8(0))
+                original_image[p[1]][p[0]] = (np.uint8(255),np.uint8(0),np.uint8(0))
 
             # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
@@ -218,11 +224,13 @@ for picturename in pictures:
                         cv.drawContours(original_image, [member.points], -1, (0,255,0), 1)
                     else:
                         cv.drawContours(original_image, [member.points], -1, member.color, 1)
-                if isinstance(member,TrapezoidComponent):
+                elif isinstance(member,TrapezoidComponent):
+                    memberContour = [[np.uint32(p[0]),np.uint(p[1])] for p in member.contour ]
+                    
                     if member.isStart:
-                        cv.drawContours(original_image, [member.contour], -1, (0,255,0), 1)
+                        cv.drawContours(original_image, np.array([member.contour]), -1, (0,255,0), 1)
                     else:
-                        cv.drawContours(original_image, [member.contour], -1, member.color, 1)
+                        cv.drawContours(original_image, np.array([member.contour]), -1, env.color, 1)
                 elif isinstance(member, Maybe):
                     if member.pointing_neighbours>=4:
                         member = interpolate_trapezoid(env, i, j)
