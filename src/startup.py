@@ -10,6 +10,7 @@ from datetime import date
 #from matplotlib import pyplot as plt
 #from matplotlib import image as mpimg
 
+import resource
 import sys
 import time
 import os
@@ -47,11 +48,22 @@ for picturename in pictures:
     hsv = cv.cvtColor(input_image,cv.COLOR_RGB2HSV)
     splitted = cv.split(hsv)
        
+    cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
+    cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
+    cv.imwrite("./result/bin/" +picturename+"_value"+fformat, splitted[2])
+
+    
+    
     start = time.time() 
     
     shape = input_image.shape
+    # Kerner support 8MB storage per default. this causes segfault. See here:
+    #https://unix.stackexchange.com/questions/145557/how-does-stack-allocation-work-in-linux/239323#239323
+    #https://stackoverflow.com/questions/3323001/what-is-the-maximum-recursion-depth-and-how-to-increase-it
     sys.setrecursionlimit(shape[0]*shape[1]//2)
-    
+    resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,resource.RLIM_INFINITY])
+    #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,4*1024*1024*1024])
+
     adaptive_threshold_image = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,2)
     
     cv.imwrite("./result/bin/" +picturename+fformat, adaptive_threshold_image)
@@ -88,17 +100,21 @@ for picturename in pictures:
     print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptive_threshold_image)
     #cv.imwrite("./result/bin/" + "prefilled_reduced_" +picturename+fformat, pf)
-    
-    for c in components:
-        color = (np.uint8(randint(0,256)),np.uint8(randint(0,256)),np.uint8(randint(0,256)))
-        component = components[c]
+    borders = np.zeros(shape)
+    #for c in components:
+    #    color = (np.uint8(randint(0,256)),np.uint8(randint(0,256)),np.uint8(randint(0,256)))
+    #    component = components[c]
+    #    
+    #    for point in component[1]:
+    #        borders[point[1]][point[0]] = (np.uint8(255),np.uint8(255),np.uint8(255))
         
-        for point in component[0]:
-            original_image[point[1]][point[0]] = color
+        #for iBorder in component[2]:
+        #    for point in iBorder:
+        #        original_image[point[1]][point[0]] = (np.uint8(255),np.uint8(255),np.uint8(255))
     
 
-    erodeImage = erode(adaptive_threshold_image)
-    borders = adaptive_threshold_image - erodeImage
+    #erodeImage = erode(adaptive_threshold_image)
+    #borders = adaptive_threshold_image - erodeImage
     cv.imwrite("./result/bin/borders" + picturename  + ".jpg", borders)    
     # Find all the contours
     #all_contours, hierarchy = cv.findContours(
@@ -118,7 +134,7 @@ for picturename in pictures:
 
     # Loop through individual contours
     for c in components:
-        (component, contour, _) = components[c]
+        (component, contour) = components[c]
     #for contour in all_contours:
         #TODO: Loop through all components and calculate border for that
 
@@ -129,10 +145,12 @@ for picturename in pictures:
 
             #Calculates defining points of 
             #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
-            approx = cv.approxPolyDP(np.array([contour]), 0.05*perimeter, True)
+            approx = cv.approxPolyDP(np.array([contour]), 0.1*perimeter, True)
 
             for p in contour:
                 original_image[p[1]][p[0]] = (np.uint8(255),np.uint8(0),np.uint8(0))
+            for p in approx:
+                original_image[p[0][1]][p[0][0]] = (0,0,255)
 
             # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
@@ -185,7 +203,7 @@ for picturename in pictures:
     trapezoids = []
 
     for candidate in candidates:
-        if candidate.area>=mean_area:
+        #if candidate.area>=mean_area:
             trapezoids.append(candidate)
                        
     
@@ -205,7 +223,7 @@ for picturename in pictures:
             env.color = (randint(0,256),randint(0,256),randint(0,256))
             env.measure = candidate.measure
             
-            find_neighbours(original_image, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
+            findNeighboursTC(original_image, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
             
             process += env.found_trapezoids
 
@@ -224,9 +242,7 @@ for picturename in pictures:
                         cv.drawContours(original_image, [member.points], -1, (0,255,0), 1)
                     else:
                         cv.drawContours(original_image, [member.points], -1, member.color, 1)
-                elif isinstance(member,TrapezoidComponent):
-                    memberContour = [[np.uint32(p[0]),np.uint(p[1])] for p in member.contour ]
-                    
+                elif isinstance(member,TrapezoidComponent):                    
                     if member.isStart:
                         cv.drawContours(original_image, np.array([member.contour]), -1, (0,255,0), 1)
                     else:

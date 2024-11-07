@@ -113,7 +113,7 @@ class TrapezoidComponent:
         self.center = [chop(self.center[0])] 
         for point in pixels:
             self.center = [chop(add(point, self.center[0]))]
-        self.center = scalMult
+        self.center = [chop(scalMult(1/len(pixels),self.center[0]))]
         
         deltal = [[abs(getx(self.corners[-1]) - getx(self.corners[0])),
             abs(gety(self.corners[-1]) - gety(self.corners[0]))]]
@@ -281,22 +281,21 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                     if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
                         continue
 
-                    projection = [chop(add(tra.center[0],
+                    pList = [chop(add(tra.center[0],
                         add(
                             scalMult(1.2 * i, env.measure.deltal[0]), 
                             scalMult(1.2 * j, env.measure.deltar[0])
                         )))]
+                    projection = (pList[0][0],pList[0][1])
 
-                    if 0<=projection[0][0]<img.shape[1] and 0<=projection[0][1]<img.shape[0]:
-                        img[projection[0][1]][projection[0][0]] = env.color
+                    if 0<=projection[0]<img.shape[1] and 0<=projection[1]<img.shape[0]:
+                        img[projection[1]][projection[0]] = env.color
                     
                     for k,neighbour in enumerate(neighbours):
                         if not neighbour.isRegistered and not neighbour.isStart:
                             if not (i==0 and j==0):    
-                                if includesPoint(neighbour, projection) and 0.95<tra.area/neighbour.area<1.05:
-                                    neighbour.color = tra.color
-                                    #neighbours.pop(k)
-                                    cv.drawContours(img,np.array([[projection,tra.center]]),-1,tra.color,1)
+                                if includesPoint(neighbour, projection) and 0.8<tra.area/neighbour.area<1.2:
+                                    cv.drawContours(img,np.array([[pList,tra.center]]),-1,env.color,1)
                                     findNeighboursTC(img,env, x+i, y+j, neighbour, neighbours)
                                     break
                     else:
@@ -315,19 +314,25 @@ def find_neighbours(img, env: Environment, x:int, y:int, tra: Trapezoid, neighbo
             return
    
         if isinstance(tra, Trapezoid):
+        #if isinstance(tra, TrapezoidComponent):
             for i in range(-1,2,1):
                 for j in range (-1,2,1):
                     if not (0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[0])):
                         print(f"WARNING: tried to access out of bound cells")
                         return
                     if isinstance(env.cell_construct[x+i][y+j],Trapezoid):
+                    #if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
                         continue
+                    
+                    
 
-                    projection = [chop(add(tra.center[0],
+                    pList = chop(add(tra.center[0],
                         add(
                             scalMult(1.2 * i, env.measure.deltal[0]), 
                             scalMult(1.2 * j, env.measure.deltar[0])
-                        )))]
+                        )))
+                    projection = (pList[0],pList[1])
+                    
 
                     if 0<=projection[0][0]<len(img[0]) and 0<=projection[0][1]<len(img):
                         img[projection[0][1]][projection[0][0]] = env.color
@@ -335,9 +340,8 @@ def find_neighbours(img, env: Environment, x:int, y:int, tra: Trapezoid, neighbo
                     for k,neighbour in enumerate(neighbours):
                         if not neighbour.isRegistered and not neighbour.isStart:
                             if not (i==0 and j==0):    
-                                if includesPoint(neighbour, projection) and 0.95<tra.area/neighbour.area<1.05:
+                                if includesPoint(neighbour, projection) and 0.9<tra.area/neighbour.area<1.1:
                                     neighbour.color = tra.color
-                                    #neighbours.pop(k)
                                     cv.drawContours(img,np.array([[projection,tra.center]]),-1,tra.color,1)
                                     find_neighbours(img,env, x+i, y+j, neighbour, neighbours)
                                     break

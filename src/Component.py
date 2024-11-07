@@ -4,13 +4,48 @@ import sys
 Image = arraylist=(int,int,int)
 
 
+def collectAndProvideLabel_iterative(tTable, visitedNodes, target, label):
+    stack = [target]
+    
+    while stack:
+        current_target = stack.pop()
+        tLabel, tPointToList, tPointedByList = tTable[current_target]
+        
+        # Process node if it hasn't been visited
+        if visitedNodes[current_target - 1] == -1:
+            visitedNodes[current_target - 1] = current_target
+            if tLabel != -1 and tLabel != current_target:
+                label = tLabel
+                
+            if label != -1:
+                # Update label
+                tTable[current_target] = (label, tPointToList, tPointedByList)
+                
+                # Add children to stack
+                stack = tPointToList + tPointedByList + stack
+                # for i in tPointToList:
+                #     stack.append((i, label))
+                # for i in tPointedByList:
+                #     stack.append((i, label))
+            else:
+                if not tPointToList:
+                    continue
+                
+                stack = tPointToList + tPointedByList + stack
+        else:
+            if tLabel != -1:
+                visitedNodes[current_target - 1] = current_target
+                continue
+                
+    return label
+
+
 def collectAndProvideLabel(tTable, visitedNodes, target, label):
     (tLabel, tPointToList, tPointedByList) = tTable[target]
     
     # Collecting the label of branches below
     if visitedNodes[target-1] == -1:
         visitedNodes[target-1] = target
-        
         if tLabel != -1 and tLabel!=target:
            label = tLabel
                 
@@ -22,30 +57,22 @@ def collectAndProvideLabel(tTable, visitedNodes, target, label):
                 collectAndProvideLabel(tTable, visitedNodes, i, label)
         else:
             if tPointToList == []:
-                provideLabel(tTable,visitedNodes, tPointedByList, target)
                 return target
                     
             for i in tPointToList:
                 label = collectAndProvideLabel(tTable, visitedNodes, i, label)
-                tTable[target] = (label, tPointToList, tPointedByList)
-            
+                
+                if label!=-1: 
+                    tTable[target] = (label, tPointToList, tPointedByList)   
     else:
-        return tLabel
+        if tLabel != -1:
+            visitedNodes[target-1] = target
+            return tLabel
 
-
-#    provideLabel(tTable, visitedNodes, tPointedByList, label)    
-    
+    if label == -1:
+        visitedNodes[target-1] = -1
+        
     return label
-
-
-def provideLabel(tTable, visitedNodes, pointedByList, gLabel):
-    #(label, pointToList, pointedByList) = tTable[key]
-
-    for i in pointedByList:
-        if visitedNodes[i-1] == -1:
-            #(tLabel, tPointToList, tPointedByList) = tTable[i]
-            collectAndProvideLabel(tTable,visitedNodes,i,gLabel)
-            #tTable[i] = (gLabel, tPointToList, tPointedByList) 
 
 
 def labelConnectingComponents(tTable):
@@ -53,10 +80,23 @@ def labelConnectingComponents(tTable):
 
     for key, value in tTable.items():
         (label, pointToList, pointedByList) = value
-        foundLabel = collectAndProvideLabel(tTable, visitedNodes, key, label) 
-        provideLabel = (tTable, visitedNodes, key, foundLabel)
+        if label != -1 and key==label:
+            collectAndProvideLabel_iterative(tTable, visitedNodes, key, label) 
+        #provideLabel(tTable, visitedNodes, pointedByList, foundLabel)
 
-
+    n = len(tTable)
+    
+    for key, value in tTable.items():
+        if visitedNodes[key-1] == -1:
+            (label, pointToList, pointedByList) = value
+            #label = 
+        
+            if label == -1:
+                label = n
+                collectAndProvideLabel_iterative(tTable, visitedNodes, key, label)
+                tTable[key] = (label,pointToList,pointedByList)
+                n += 1
+    
 def sequenceComponentLabeling(img: Image) -> list:    
     n = 0
 
@@ -79,12 +119,12 @@ def sequenceComponentLabeling(img: Image) -> list:
             #if 1<=x and 1<=y:    
                 if img[y][x]==255:
                     if x!=0:
-                        aNeighbour = components[y][x-1]
+                        aNeighbour = components[y-1][x]
                     else:
                         aNeighbour = 0
                     
                     if y!=0:
-                        lNeighbour = components[y-1][x]
+                        lNeighbour = components[y][x-1]
                     else:
                         lNeighbour = 0
 
@@ -150,23 +190,26 @@ class Component:
 def collectComponents(img:Image) -> list:
     componentList = {} # [[] for i in range(np.max(img))]
     shape = img.shape
+    scale = shape[0]*shape[1]
     latestComponent = None
     
-    print("    > start collecting components")
-
+    print("    -> start collecting components")
+    print("         process: 0.00%")
     for x in range(shape[1]):
         for y in range(shape[0]):
             label = img[y][x]
             if label != 0:
                 if label in componentList:
                     pixels = componentList[label]
-                    pixels.append([x,y])
+                    pixels.append((x,y))
                     componentList[label] = pixels
                 else:
-                    componentList[label] = [[x,y]]
+                    componentList[label] = [(x,y)]
                 #componentList[img[y][x]-1].append([x,y])
+        status = round(((x+1)*(y+1))/scale*100,2) 
+        print(f"\033[A        process: {status}%      ")
     
-    print("    > collected components")
+    print("    ->   collected components")
 
     return componentList
 
@@ -264,7 +307,7 @@ def dilateAndFill8(img):
     numberOfNeighbours = 0
     dilatedImg = img.copy()
     
-    print("      process: 0.00%")
+    print("         process: 0.00%")
     for x in range(shape[1]):
         for y in range(shape[0]):
             numberOfNeighbours = 0
@@ -285,7 +328,7 @@ def dilateAndFill8(img):
                 img[y][x] = np.uint(255)   
         
         status = round(((x+1)*(y+1))/scale*100,2) 
-        print(f"\033[A      process: {status}%  ")
+        print(f"\033[A        process: {status}%            ")
     return img
 
 
@@ -306,24 +349,63 @@ def populateHole(img, shape, label, component, ratio, n, x, y):
             if img[y+j][x+i]==0:
                 n = populateHole(img, shape, label, component, ratio, n, x+i, y+j)
 
-
                 if n == -1:
                     img[y][x] = 0
                     return n
-                else:
-                    component[0].append([x,y])
-    
+                    
+    component[0].append([x,y])
     img[y][x] = label
     return n
 
 
 def fillHoles(img, components):
+    shape = img.shape
+    cImg = img.copy()
+    borderPoints = []
+    circle = [
+    (-1, -1), ( 0, -1), ( 1, -1),
+    ( 1,  0), ( 1,  1), 
+    ( 0,  1), (-1,  1), 
+    (-1,  0)]
+    #circle = [
+    #( 0, -1), 
+    #( 1,  0), 
+    #( 0,  1), 
+    #(-1,  0)]
+    
+    #for c in components:
+    #    component = components[c]
+    #    borderPoints += component[1]
+    for x in range(shape[1]):
+        for y in range(shape[0]):
+            if img[y][x] == 0:
+                foundNoBorderPixel = False
+                for (i,j) in circle: 
+                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
+                        label = img[y+j][x+i]
+                        foundBorderPixel = label!=0 and (x+i,y+j) in components[label][1]
+                        
+                        if foundBorderPixel:
+                            break
+                
+                if not foundBorderPixel and label != 0:            
+                    component = components[label]
+                    if component[1]!=[]:
+                        component[0].append((x,y))
+                        components[label] = component
+                        img[y][x] = label
+
+def fillHoles_old(img, components):
     circle = [
     (-1, -1), ( 0, -1), ( 1, -1),
     ( 1,  0), ( 1,  1), 
     ( 0,  1), (-1,  1), 
     (-1,  0)]
     shape = img.shape
+    
+    toDelete = []
+    
+    n = 0
     
     for c in components:
         component = components[c]
@@ -332,16 +414,27 @@ def fillHoles(img, components):
         
         for border in innerBorders:
             if len(outerBorder)==0: break
-            if len(border)/len(outerBorder) <= 0.5:
-                for point in border:
-                    [x,y] = point
+            for point in border:
+                [x,y] = point
+
+                for (i,j) in circle:
+                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:    
+                        if img[y+j][x+i]==0:
+                            n = populateHole(img, shape, c, component, 1, 0, x+i, y+j)
+                if n==-1:
+                    break
+            if n==-1:
+                toDelete.append(c)
+                break
+            
+    for c in toDelete:
+        component = components[c]
+        for point in component[0]:
+            [x,y] = point
+            img[y][x] = 0
+        components.pop(c)
     
-                    for (i,j) in circle:
-                        if 0<=x+i<shape[1] and 0<=y+j<shape[0]:    
-                            if img[y+j][x+i]==0:
-                                populateHole(img, shape, c, component, 0.5, 0, x+i, y+j)
-    
-        components[c] = component
+    #components[c] = component
     return img
 
 
@@ -350,19 +443,21 @@ def collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole):
         ref = img[y+j][x+i]
         
         if ref==-1 and startX == x+i and startY == y+j:        
-            result = [[0,0] for i in range(n+1)]    
-            result[n] = [x,y]
+            result = [(0,0) for i in range(n+1)]    
+            result[n] = (x,y)
             return result
-        
-        if ref == label:
+        elif ref==-1:    
             border = collectBorder(img, shape, startX, startY, -i, -j, x+i, y+j, label, n+1, isHole)
-            if border != []: border[n] = [x,y]
+            if border != []: border[n] = (x,y)
+            return border
+        elif ref == label:
+            border = collectBorder(img, shape, startX, startY, -i, -j, x+i, y+j, label, n+1, isHole)
+            if border != []: border[n] = (x,y)
             return border
         
     return []
         
     
-
 def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
     circle = [
     (-1, -1), ( 0, -1), ( 1, -1),
@@ -378,13 +473,15 @@ def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
     img[y][x] = -1
     
     if isHole:
+        border = []
+        return border
         for k in range(start-1, start - 9, -1):
             (i,j) = circle[k]
             border = collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole)
             if border != []: break
         else:
-            result = [[0,0] for i in range(n+1)]    
-            result[n] = [x,y]
+            result = [(0,0) for i in range(n+1)]    
+            result[n] = (x,y)
             return result
     else:
         for k in range(start - 7, start):
@@ -392,8 +489,8 @@ def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
             border = collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole)
             if border != []: break 
         else:
-            result = [[0,0] for i in range(n+1)]    
-            result[n] = [x,y]
+            result = [(0,0) for i in range(n+1)]    
+            result[n] = (x,y)
             return result
 
     return border
@@ -412,17 +509,9 @@ def collectOrderedBorders(img):
                 border = collectBorder(cImg, shape, x, y, 0, 0, x, y, label, 0, isHole)
                 
                 if label in borders:
-                    t = borders[label]    
-                    
-                    if  border != [] and (   border[0][0]-border[-1][0] in [-1,1] and 
-                            border[0][1]-border[-1][1] in [-1,1]):
-                        t[1].append(border)
-                    border = t[0]
-                    innerborder = t[1]
-                else:
-                    innerborder = []
+                    border = borders[label]    
             
-                borders[label] = (border, innerborder)
+                borders[label] = border
 
     return borders
 
@@ -437,16 +526,30 @@ def matchBorders(labeledImage, components):
         component = components[c]
         
         if c in borderComponents:
-            border = borderComponents[c][0]
-            holes = borderComponents[c][1]
+            border = borderComponents[c]
         else:
-            border = []
-            holes = []
-
-        matchedComponents[c] = (component, border, holes)
+             border = []
+        if border!=[]:
+            matchedComponents[c] = (component, border)
     
     return matchedComponents
 
+
+def filterComponents(img, components):
+    componentsToDelete = []
+
+    for c in components:
+        component = components[c]
+
+        if component[1]==[]: componentsToDelete.append(c)
+        elif not component[1][0][0]-component[1][-1][0] in [-1,1] and not component[1][0][1]-component[1][-1][1] in [-1,1]: componentsToDelete.append(c)
+    
+    for c in componentsToDelete:
+        component = components[c]
+
+        for (x,y) in component[0]:
+            img[y][x] = 0
+        components.pop(c)
 
 def updateImage(labeledBinImage):
     img = np.where(np.uint64(labeledBinImage)==np.uint64(0), labeledBinImage, np.uint8(255))
@@ -474,13 +577,15 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
     print("    > filtering by total mass")
     (labeledBinImage, components) = filterComponentByMass(labeledBinImage, components, massRatio)
     
+    #filteredImage = updateImage(labeledBinImage)
+    #labeledBinImage = sequenceComponentLabeling(filteredImage)
+
     print("    > collecting borders")
     components = matchBorders(labeledBinImage, components)
-    
+    filterComponents(labeledBinImage, components)
+
     print("    > filling holes")
-    labeledBinImage = fillHoles(labeledBinImage, components)
-    components = matchBorders(labeledBinImage, components)
-    labeledBinImage = fillHoles(labeledBinImage, components)
+    fillHoles(labeledBinImage, components)
     filteredImage = updateImage(labeledBinImage) 
     
     return (filteredImage, components)
