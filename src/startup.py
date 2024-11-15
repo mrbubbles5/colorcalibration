@@ -48,9 +48,9 @@ for picturename in pictures:
     hsv = cv.cvtColor(input_image,cv.COLOR_RGB2HSV)
     splitted = cv.split(hsv)
        
-    cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
-    cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
-    cv.imwrite("./result/bin/" +picturename+"_value"+fformat, splitted[2])
+    #cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
+    #cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
+    #cv.imwrite("./result/bin/" +picturename+"_value"+fformat, splitted[2])
 
     
     
@@ -95,7 +95,7 @@ for picturename in pictures:
     #adaptive_threshold_image = erode(adaptive_threshold_image, true)
     #adaptive_threshold_image = dilatation(adaptive_threshold_image)
     #adaptive_threshold_image = erode(adaptive_threshold_image)
-    (adaptive_threshold_image, components) = collectRelevantComponentsAndBorders(adaptive_threshold_image, 0.5, .00001)   
+    (adaptive_threshold_image, components) = collectRelevantComponentsAndBorders(adaptive_threshold_image, 0.4, .00001)   
     
     print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptive_threshold_image)
@@ -130,6 +130,8 @@ for picturename in pictures:
     candidates_area = 0
     rect_trapezoids = 0
     
+    candidatesImage = np.zeros(shape)
+
     print(f"    > found {len(components)} contours")
 
     # Loop through individual contours
@@ -194,18 +196,17 @@ for picturename in pictures:
                     candidates_area += candidate.area
                     
                     if candidate.area != 0.0:
+                        print("Filling Holes")
+                        fillHoles(adaptive_threshold_image,candidate.pixels, candidate.contour)
+                        print("Update Image")    
+                        updateImage(candidatesImage, shape, candidate.pixels)
                         candidates.append(candidate)
     
-    if rect_trapezoids != 0:
-        mean_area = candidates_area/rect_trapezoids
-    else:
-        mean_area = 0
     trapezoids = []
-
     for candidate in candidates:
-        #if candidate.area>=mean_area:
             trapezoids.append(candidate)
                        
+    cv.imwrite("./result/bin/" + "reduced_filled_" +picturename+fformat, adaptive_threshold_image)
     
 
     sets = []

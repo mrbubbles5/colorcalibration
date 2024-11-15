@@ -5,10 +5,13 @@
 
 *.jpg
 *swp
+*.spec
 
 .ipynb_checkpoints/
 __pycache__/
+build/
+dist/
 out/
 result/
-
+tests/
 

@@ -1,4 +1,4 @@
-compile:
+compilePythonBin:
 	if [ -d "./out" ]; then\
     	rm -r out;\
     fi
@@ -8,6 +8,10 @@ compile:
 	rm ./out/src/*.py
 
 run:
-	make compile
+	make compilePythonBin
 	python3 out/src/startup.pyc
+
+compile:
+	pyinstaller --onefile src/startup.py
+
 

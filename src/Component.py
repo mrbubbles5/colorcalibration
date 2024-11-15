@@ -1,3 +1,4 @@
+import math
 import numpy as np
 import sys
 
@@ -214,20 +215,16 @@ def collectComponents(img:Image) -> list:
     return componentList
 
 
-def filterComponentsByAreaPerimeterRatio(img, ratio, borderPoints, innerPoints):
-    for c in borderPoints:
-        if c in innerPoints:
-            amountInnerPoints = len(innerPoints[c])
-        else:
-            amountInnerPoints = 0
-    
-        if amountInnerPoints/len(borderPoints[c]) < ratio:
-            if amountInnerPoints != 0:
-                for point in innerPoints[c]:       
-                    img[point[1]][point[0]] = 0
+def filterComponentsByCircularity(img, ratio, components, borderPoints):
+    toRemove = []
+    for c in components:   
+        if (math.pi*4)*len(components)/math.pow(len(borderPoints[c]),2) < ratio:
+#            for point in components[c]:
+#                img[point[1]][point[0]] = 0
+            toRemove.append(c)
 
-            for point in borderPoints[c]:
-                img[point[1]][point[0]] = 0
+    for c in toRemove:
+        components.pop(c)
             
     #for i in range(len(borderPoints)):
     #    if i < len(innerPoints):
@@ -332,110 +329,25 @@ def dilateAndFill8(img):
     return img
 
 
-def populateHole(img, shape, label, component, ratio, n, x, y):
-    n += 1
-
-    if n > len(component[0]) * ratio: return -1
-
-    img[y][x] = -1
-    circle = [
-    (-1, -1), ( 0, -1), ( 1, -1),
-    ( 1,  0), ( 1,  1), 
-    ( 0,  1), (-1,  1), 
-    (-1,  0)]
-
-    for (i,j) in circle:
-        if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-            if img[y+j][x+i]==0:
-                n = populateHole(img, shape, label, component, ratio, n, x+i, y+j)
-
-                if n == -1:
-                    img[y][x] = 0
-                    return n
-                    
-    component[0].append([x,y])
-    img[y][x] = label
-    return n
-
-
-def fillHoles(img, components):
+def fillHoles(img, component, border):
     shape = img.shape
-    cImg = img.copy()
-    borderPoints = []
     circle = [
-    (-1, -1), ( 0, -1), ( 1, -1),
-    ( 1,  0), ( 1,  1), 
-    ( 0,  1), (-1,  1), 
-    (-1,  0)]
-    #circle = [
-    #( 0, -1), 
-    #( 1,  0), 
-    #( 0,  1), 
-    #(-1,  0)]
-    
-    #for c in components:
-    #    component = components[c]
-    #    borderPoints += component[1]
-    for x in range(shape[1]):
-        for y in range(shape[0]):
-            if img[y][x] == 0:
-                foundNoBorderPixel = False
-                for (i,j) in circle: 
-                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-                        label = img[y+j][x+i]
-                        foundBorderPixel = label!=0 and (x+i,y+j) in components[label][1]
-                        
-                        if foundBorderPixel:
-                            break
-                
-                if not foundBorderPixel and label != 0:            
-                    component = components[label]
-                    if component[1]!=[]:
-                        component[0].append((x,y))
-                        components[label] = component
-                        img[y][x] = label
+        ( 0, -1), 
+        ( 1,  0), 
+        ( 0,  1), 
+        (-1,  0)] 
+    k = 0        
 
-def fillHoles_old(img, components):
-    circle = [
-    (-1, -1), ( 0, -1), ( 1, -1),
-    ( 1,  0), ( 1,  1), 
-    ( 0,  1), (-1,  1), 
-    (-1,  0)]
-    shape = img.shape
-    
-    toDelete = []
-    
-    n = 0
-    
-    for c in components:
-        component = components[c]
-        outerBorder = component[1]
-        innerBorders = component[2]
-        
-        for border in innerBorders:
-            if len(outerBorder)==0: break
-            for point in border:
-                [x,y] = point
-
-                for (i,j) in circle:
-                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:    
-                        if img[y+j][x+i]==0:
-                            n = populateHole(img, shape, c, component, 1, 0, x+i, y+j)
-                if n==-1:
-                    break
-            if n==-1:
-                toDelete.append(c)
-                break
-            
-    for c in toDelete:
-        component = components[c]
-        for point in component[0]:
-            [x,y] = point
-            img[y][x] = 0
-        components.pop(c)
-    
-    #components[c] = component
-    return img
+    while k<len(component):
+        (x,y) = component[k]
+        if not (x,y) in border:
+            for (i,j) in circle:
+                if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
+                   if img[y+j][x+i] == 0:
+                       img[y+j][x+i] = 1
+                       component.append((x+i,y+j))
+                                    
+            k += 1
 
 
 def collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole):
@@ -551,8 +463,18 @@ def filterComponents(img, components):
             img[y][x] = 0
         components.pop(c)
 
-def updateImage(labeledBinImage):
-    img = np.where(np.uint64(labeledBinImage)==np.uint64(0), labeledBinImage, np.uint8(255))
+def updateImageWithComponents(img,shape,components):
+    if img==None:
+        img = np.zeros(shape)
+
+    for _,component in components.items():
+        updateImage(img,shape,component[0])
+    
+    return img
+
+def updateImage(img, shape, component):
+    for point in component:
+            img[point[1]][point[0]] = np.uint(255)
     
     return img
 
@@ -566,14 +488,13 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
     erodedBinImage = erode(labeledBinImage)
     borderBinImage = labeledBinImage.copy() - erodedBinImage
     borderPoints = collectComponents(borderBinImage)
-    innerPoints = collectComponents(erodedBinImage)
 
-    filterComponentsByAreaPerimeterRatio(labeledBinImage, areaPerimeterRatio, borderPoints, innerPoints)
+
     
     #img = dilateAndFill8(img)
     #labeledBinImage = sequenceComponentLabeling(img)
     components = collectComponents(labeledBinImage)
-
+    filterComponentsByCircularity(labeledBinImage, areaPerimeterRatio, components, borderPoints)
     print("    > filtering by total mass")
     (labeledBinImage, components) = filterComponentByMass(labeledBinImage, components, massRatio)
     
@@ -584,9 +505,9 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
     components = matchBorders(labeledBinImage, components)
     filterComponents(labeledBinImage, components)
 
-    print("    > filling holes")
-    fillHoles(labeledBinImage, components)
-    filteredImage = updateImage(labeledBinImage) 
+    #print("    > filling holes")
+    #fillHoles(labeledBinImage, components)
+    filteredImage = updateImageWithComponents(None, labeledBinImage.shape, components) 
     
     return (filteredImage, components)
     
