@@ -24,10 +24,6 @@ def collectAndProvideLabel_iterative(tTable, visitedNodes, target, label):
                 
                 # Add children to stack
                 stack = tPointToList + tPointedByList + stack
-                # for i in tPointToList:
-                #     stack.append((i, label))
-                # for i in tPointedByList:
-                #     stack.append((i, label))
             else:
                 if not tPointToList:
                     continue
@@ -41,41 +37,6 @@ def collectAndProvideLabel_iterative(tTable, visitedNodes, target, label):
     return label
 
 
-def collectAndProvideLabel(tTable, visitedNodes, target, label):
-    (tLabel, tPointToList, tPointedByList) = tTable[target]
-    
-    # Collecting the label of branches below
-    if visitedNodes[target-1] == -1:
-        visitedNodes[target-1] = target
-        if tLabel != -1 and tLabel!=target:
-           label = tLabel
-                
-        if label != -1:
-            #provide label to following branch of target
-            tTable[target] = (label, tPointToList, tPointedByList)
-            
-            for i in tPointToList:
-                collectAndProvideLabel(tTable, visitedNodes, i, label)
-        else:
-            if tPointToList == []:
-                return target
-                    
-            for i in tPointToList:
-                label = collectAndProvideLabel(tTable, visitedNodes, i, label)
-                
-                if label!=-1: 
-                    tTable[target] = (label, tPointToList, tPointedByList)   
-    else:
-        if tLabel != -1:
-            visitedNodes[target-1] = target
-            return tLabel
-
-    if label == -1:
-        visitedNodes[target-1] = -1
-        
-    return label
-
-
 def labelConnectingComponents(tTable):
     visitedNodes = [-1 for i in range(len(tTable))]
 
@@ -83,14 +44,12 @@ def labelConnectingComponents(tTable):
         (label, pointToList, pointedByList) = value
         if label != -1 and key==label:
             collectAndProvideLabel_iterative(tTable, visitedNodes, key, label) 
-        #provideLabel(tTable, visitedNodes, pointedByList, foundLabel)
 
     n = len(tTable)
     
     for key, value in tTable.items():
         if visitedNodes[key-1] == -1:
             (label, pointToList, pointedByList) = value
-            #label = 
         
             if label == -1:
                 label = n
@@ -99,14 +58,7 @@ def labelConnectingComponents(tTable):
                 n += 1
     
 def sequenceComponentLabeling(img: Image) -> list:    
-    n = 0
-
-    #if len(img[0][0])==3:
-    #    n = (0,0,0)
-    #else:
-    #    n = 0
-    
-    
+    n = 0  
     equivalenceList = {}
     label = 1
     shape = img.shape
@@ -206,59 +158,34 @@ def collectComponents(img:Image) -> list:
                     componentList[label] = pixels
                 else:
                     componentList[label] = [(x,y)]
-                #componentList[img[y][x]-1].append([x,y])
+
         status = round(((x+1)*(y+1))/scale*100,2) 
-        print(f"\033[A        process: {status}%      ")
-    
+        print(f"\033[A        process: {status}%      ")    
     print("    ->   collected components")
 
     return componentList
 
 
-def filterComponentsByCircularity(img, ratio, components, borderPoints):
+def filterComponentsByCircularity(ratio, components, borderPoints):
     toRemove = []
     for c in components:   
         if (math.pi*4)*len(components)/math.pow(len(borderPoints[c]),2) < ratio:
-#            for point in components[c]:
-#                img[point[1]][point[0]] = 0
             toRemove.append(c)
 
     for c in toRemove:
         components.pop(c)
-            
-    #for i in range(len(borderPoints)):
-    #    if i < len(innerPoints):
-    #        amountInnerPoints = len(innerPoints[i])
-    #    else:
-    #        amountInnerPoints = 0
-#
-    #    if borderPoints[i] != []:
-    #        if amountInnerPoints/len(borderPoints[i]) < ratio:
-    #            if amountInnerPoints != 0:    
-    #                for point in innerPoints[i]:
-    #                    img[point[1]][point[0]] = 0
-#
-    #            for point in borderPoints[i]:
-    #                img[point[1]][point[0]] = 0
 
 
-def filterComponentByMass(img: Image, components:dict, mass:float):
-    filteredComponents = {}
-    #filteredComponents = []
-    shape = img.shape
+def filterComponentByMass(imgSize,components:dict, lowerBoundary:float, upperBoundary:float):
+    toDelete = []
 
     for c in components:
         component = components[c]
-    #for component in components:
-        #if len(component)/(shape[0]*shape[1])>mass:
-        if len(component)/(shape[0]*shape[1])>mass:
-            #filteredComponents.append(component)
-            filteredComponents[c] = component
-        else:
-            for point in component:
-                img[point[1]][point[0]] = np.uint(0)
-            
-    return (img, filteredComponents)
+        if lowerBoundary < len(component)/imgSize < upperBoundary:
+            toDelete.append(c)
+
+    for c in toDelete:
+        components.pop(c)
 
 
 def erode(img):
@@ -282,70 +209,29 @@ def erode(img):
     return erotionImg
 
 
-def dilate4(img):
+def fillHoles(img, components):
+    print("    > filling holes")
 
-    shape = img.shape
-    dilatationImg = img.copy()
-
-    for x in range(shape[1]):
-        for y in range(shape[0]):
-            for i in [-1,1]:
-                for j in [-1,1]:
-                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-                        if img[y+j][x+i]!=0:
-                             dilatationImg[y][x] = img[y+j][x+i]   
-    
-    return dilatationImg
-
-
-def dilateAndFill8(img):
-    shape = img.shape
-    scale = shape[0]*shape[1]
-    numberOfNeighbours = 0
-    dilatedImg = img.copy()
-    
-    print("         process: 0.00%")
-    for x in range(shape[1]):
-        for y in range(shape[0]):
-            numberOfNeighbours = 0
-
-            for i in range(-1,2):
-                for j in range(-1,2):
-                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-                        if img[y+j][x+i]!=0:
-                            numberOfNeighbours += 1
-                            foundNeighbour = True
-                            
-                            if numberOfNeighbours > 4:
-                                break
-                if numberOfNeighbours > 4:
-                    break
-            
-            if numberOfNeighbours > 4:
-                img[y][x] = np.uint(255)   
-        
-        status = round(((x+1)*(y+1))/scale*100,2) 
-        print(f"\033[A        process: {status}%            ")
-    return img
-
-
-def fillHoles(img, component, border):
     shape = img.shape
     circle = [
         ( 0, -1), 
         ( 1,  0), 
         ( 0,  1), 
         (-1,  0)] 
-    k = 0        
-
-    while k<len(component):
-        (x,y) = component[k]
-        if not (x,y) in border:
-            for (i,j) in circle:
-                if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
-                   if img[y+j][x+i] == 0:
-                       img[y+j][x+i] = 1
-                       component.append((x+i,y+j))
+    
+    for c in components:
+        cmpt = components[c]
+        component = cmpt[0]
+        border = cmpt[1]
+        k = 0       
+        while k<len(component):
+            (x,y) = component[k]
+            if not (x,y) in border:
+                for (i,j) in circle:
+                    if 0<=x+i<shape[1] and 0<=y+j<shape[0]:
+                        if img[y+j][x+i] == 0:
+                            img[y+j][x+i] = img[y][x]
+                            component.append((x+i,y+j))
                                     
             k += 1
 
@@ -457,10 +343,6 @@ def filterComponents(img, components):
         elif not component[1][0][0]-component[1][-1][0] in [-1,1] and not component[1][0][1]-component[1][-1][1] in [-1,1]: componentsToDelete.append(c)
     
     for c in componentsToDelete:
-        component = components[c]
-
-        for (x,y) in component[0]:
-            img[y][x] = 0
         components.pop(c)
 
 def updateImageWithComponents(img,shape,components):
@@ -468,47 +350,37 @@ def updateImageWithComponents(img,shape,components):
         img = np.zeros(shape)
 
     for _,component in components.items():
-        updateImage(img,shape,component[0])
-    
-    return img
-
-def updateImage(img, shape, component):
-    for point in component:
+        for point in component[0]:
             img[point[1]][point[0]] = np.uint(255)
     
     return img
 
 # Bundled functions 
 
-def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, massRatio):
+def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, lowerBoundary, upperBoundary):
     print("    > start sequencing component labels")
     labeledBinImage = sequenceComponentLabeling(img)
     
-    print("    > filtering by inner area to perimeter ratio")
     erodedBinImage = erode(labeledBinImage)
     borderBinImage = labeledBinImage.copy() - erodedBinImage
     borderPoints = collectComponents(borderBinImage)
-
-
-    
-    #img = dilateAndFill8(img)
-    #labeledBinImage = sequenceComponentLabeling(img)
     components = collectComponents(labeledBinImage)
-    filterComponentsByCircularity(labeledBinImage, areaPerimeterRatio, components, borderPoints)
-    print("    > filtering by total mass")
-    (labeledBinImage, components) = filterComponentByMass(labeledBinImage, components, massRatio)
     
-    #filteredImage = updateImage(labeledBinImage)
-    #labeledBinImage = sequenceComponentLabeling(filteredImage)
-
+    print("    > filtering by total mass")
+    filterComponentByMass(img.shape[0]*img.shape[1], components, lowerBoundary, upperBoundary)
+    
     print("    > collecting borders")
     components = matchBorders(labeledBinImage, components)
+
+    print("    > filtering by inner area to perimeter ratio")
+    filterComponentsByCircularity(areaPerimeterRatio, components, borderPoints)
+
+
     filterComponents(labeledBinImage, components)
 
-    #print("    > filling holes")
     #fillHoles(labeledBinImage, components)
     filteredImage = updateImageWithComponents(None, labeledBinImage.shape, components) 
     
-    return (filteredImage, components)
+    return components
     
 
