@@ -2,6 +2,9 @@ import math
 import numpy as np
 import sys
 
+import random
+import cv2 as cv
+
 Image = arraylist=(int,int,int)
 
 
@@ -166,10 +169,10 @@ def collectComponents(img:Image) -> list:
     return componentList
 
 
-def filterComponentsByCircularity(ratio, components, borderPoints):
+def filterComponentsByCircularity(ratio, components):
     toRemove = []
     for c in components:   
-        if (math.pi*4)*len(components)/math.pow(len(borderPoints[c]),2) < ratio:
+        if (math.pi*4)*len(components[c][0])/math.pow(len(components[c][1]),2) < ratio:
             toRemove.append(c)
 
     for c in toRemove:
@@ -181,7 +184,7 @@ def filterComponentByMass(imgSize,components:dict, lowerBoundary:float, upperBou
 
     for c in components:
         component = components[c]
-        if lowerBoundary < len(component)/imgSize < upperBoundary:
+        if not lowerBoundary < len(component)/imgSize < upperBoundary:
             toDelete.append(c)
 
     for c in toDelete:
@@ -218,7 +221,6 @@ def fillHoles(img, components):
         ( 1,  0), 
         ( 0,  1), 
         (-1,  0)] 
-    
     for c in components:
         cmpt = components[c]
         component = cmpt[0]
@@ -257,11 +259,17 @@ def collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole):
         
     
 def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
+    #circle = [
+    #(-1, -1), ( 0, -1), ( 1, -1),
+    #( 1,  0), ( 1,  1), 
+    #( 0,  1), (-1,  1), 
+    #(-1,  0)]
     circle = [
-    (-1, -1), ( 0, -1), ( 1, -1),
-    ( 1,  0), ( 1,  1), 
-    ( 0,  1), (-1,  1), 
-    (-1,  0)]
+    ( 0, -1), 
+    ( 1,  0),
+    ( 0,  1), 
+    (-1,  0)  
+    ]
     
     if fx == 0 and fy == 0:    
         start = 0
@@ -282,7 +290,8 @@ def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
             result[n] = (x,y)
             return result
     else:
-        for k in range(start - 7, start):
+        #for k in range(start - 7, start):
+        for k in range(start - 3, start):
             (i,j) = circle[k]
             border = collectNeighbour(img, shape, startX, startY, i, j, x, y, label, n, isHole)
             if border != []: break 
@@ -294,7 +303,7 @@ def collectBorder(img, shape, startX, startY, fx, fy, x, y, label, n, isHole):
     return border
 
 
-def collectOrderedBorders(img):
+def collectContours(img, components):
     cImg = img.copy()
     shape = img.shape
     borders = {}
@@ -303,13 +312,15 @@ def collectOrderedBorders(img):
         for y in range(shape[0]):
             label = cImg[y][x]
             if label != 0 and label != -1:
-                isHole = label in borders
-                border = collectBorder(cImg, shape, x, y, 0, 0, x, y, label, 0, isHole)
+                if label in components:
+                    isHole = label in borders
+                    border = collectBorder(cImg, shape, x, y, 0, 0, x, y, label, 0, False)
                 
-                if label in borders:
-                    border = borders[label]    
+                    if not label in borders:
+                        borders[label] = (components[label],border)
+                        #border = borders[label]    
             
-                borders[label] = border
+                    #borders[label] = border
 
     return borders
 
@@ -317,18 +328,7 @@ def collectOrderedBorders(img):
 def matchBorders(labeledImage, components):
     erodedImage = erode(labeledImage)
     borders = labeledImage - erodedImage
-    borderComponents = collectOrderedBorders(borders)
-    matchedComponents = {}
-
-    for c in components:
-        component = components[c]
-        
-        if c in borderComponents:
-            border = borderComponents[c]
-        else:
-             border = []
-        if border!=[]:
-            matchedComponents[c] = (component, border)
+    matchedComponents = collectContours(borders, components)
     
     return matchedComponents
 
@@ -350,36 +350,41 @@ def updateImageWithComponents(img,shape,components):
         img = np.zeros(shape)
 
     for _,component in components.items():
-        for point in component[0]:
+        for point in component[1]:
             img[point[1]][point[0]] = np.uint(255)
     
     return img
 
-# Bundled functions 
 
 def collectRelevantComponentsAndBorders(img, areaPerimeterRatio, lowerBoundary, upperBoundary):
     print("    > start sequencing component labels")
     labeledBinImage = sequenceComponentLabeling(img)
-    
-    erodedBinImage = erode(labeledBinImage)
-    borderBinImage = labeledBinImage.copy() - erodedBinImage
-    borderPoints = collectComponents(borderBinImage)
     components = collectComponents(labeledBinImage)
     
+    testImg = np.zeros((img.shape[0],img.shape[1],3))
+    for c in components:
+        color = (np.uint8(random.randint(0,255)),np.uint8(random.randint(0,255)),np.uint8(random.randint(0,255)))
+        for point in components[c]:
+            testImg[point[1]][point[0]] = color
+    cv.imwrite("../sequenceImg.png", testImg) 
+
+
     print("    > filtering by total mass")
-    filterComponentByMass(img.shape[0]*img.shape[1], components, lowerBoundary, upperBoundary)
+    #filterComponentByMass(img.shape[0]*img.shape[1], components, lowerBoundary, upperBoundary)
     
     print("    > collecting borders")
     components = matchBorders(labeledBinImage, components)
 
     print("    > filtering by inner area to perimeter ratio")
-    filterComponentsByCircularity(areaPerimeterRatio, components, borderPoints)
-
-
-    filterComponents(labeledBinImage, components)
-
-    #fillHoles(labeledBinImage, components)
-    filteredImage = updateImageWithComponents(None, labeledBinImage.shape, components) 
+    #filterComponentsByCircularity(areaPerimeterRatio, components)
+    #filterComponents(labeledBinImage, components)
+    
+    testImg = np.zeros((img.shape[0],img.shape[1],3))
+    for c in components:
+        color = (np.uint8(random.randint(0,255)),np.uint8(random.randint(0,255)),np.uint8(random.randint(0,255)))
+        for point in components[c][1]:
+            testImg[point[1]][point[0]] = color
+    cv.imwrite("../contours_sequenceImg.png", testImg) 
     
     return components
     

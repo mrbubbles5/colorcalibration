@@ -120,8 +120,9 @@ for picturename in pictures:
                         chosenComponents[cmpt] = (component, contour)
                         trapezoids.append(candidate)
      
-    fillHoles(adaptiveThresholdImg, chosenComponents)
-    filteredImage = updateImageWithComponents(None, shape, chosenComponents)
+
+    filteredImage = updateImageWithComponents(None, adaptiveThresholdImg.shape, chosenComponents)
+    #fillHoles(filteredImage, chosenComponents)
     cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
 
     sets = []
