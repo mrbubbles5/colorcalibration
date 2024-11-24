@@ -45,9 +45,10 @@ for picturename in pictures:
     originalImage = inputImage.copy()
 
     # Split color room   
-    hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
-    splitted = cv.split(hsv)
-       
+    #hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
+    #splitted = cv.split(hsv)
+    grayScale = cv.cvtColor(inputImage,cv.COLOR_RGB2GRAY) 
+
     #cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
     #cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
     #cv.imwrite("./result/bin/" +picturename+"_value"+fformat, splitted[2])
@@ -64,41 +65,39 @@ for picturename in pictures:
     resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,resource.RLIM_INFINITY])
     #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,4*1024*1024*1024])
 
-    adaptiveThresholdImg = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,2)
+    #adaptiveThresholdImg = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,21,0)
+    adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,1)
     
     cv.imwrite("./result/bin/" +picturename+fformat, adaptiveThresholdImg)
     
-    components = collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4, .00001, 0.5)   
+    shapes = collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
     
     print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptiveThresholdImg)
     
-    width = len(inputImage)
-    height = len(inputImage[0])
-    chosenComponents = {} 
+    approximations = {}
+    chosenShapes = {} 
     trapezoids = []
-    candidates_area = 0
-    rect_trapezoids = 0
     
-    print(f"    > found {len(components)} contours")
+    print(f"    > found {len(shapes)} contours")
 
-    # Loop through individual contours
-    for cmpt in components:
-        (component, contour) = components[cmpt]
-
-        if len(contour)>4:
+    for s in shapes:
+        shape = shapes[s]
+        
+        if len(shape.contour)>4:
             
             # Approximate length of contour
-            perimeter = len(contour)#cv.arcLength(transformedContour, True)
+            perimeter = len(shape.contour)#cv.arcLength(transformedContour, True)
 
             #Calculates defining points of 
             #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
-            approx = cv.approxPolyDP(np.array([contour]), 0.1*perimeter, True)
+            #approx = cv.approxPolyDP(np.array([shape.contour]), 0.1*perimeter, True)
+            approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
 
-            for p in contour:
-                originalImage[p[1]][p[0]] = (np.uint8(255),np.uint8(0),np.uint8(0))
-            for p in approx:
-                originalImage[p[0][1]][p[0][0]] = (0,0,255)
+            #for p in shape.contour:
+            #    originalImage[p[1]][p[0]] = (np.uint8(255),np.uint8(0),np.uint8(0))
+            #for p in approx:
+            #    originalImage[p[0][1]][p[0][0]] = (0,0,255)
 
             # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
@@ -113,24 +112,25 @@ for picturename in pictures:
                     
                 if (
                 0.90<=a_length/c_length<=1.1 and
-                0.90<=b_length/d_length<=1.1):                    
-                    candidate = TrapezoidComponent(component, contour, approx)
-                    
-                    if candidate.area != 0.0:
-                        chosenComponents[cmpt] = (component, contour)
-                        trapezoids.append(candidate)
-     
-
-    filteredImage = updateImageWithComponents(None, adaptiveThresholdImg.shape, chosenComponents)
-    #fillHoles(filteredImage, chosenComponents)
-    cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
-
+                0.90<=b_length/d_length<=1.1):         
+                    if len(shape.component.pixels) != 0.0:
+                        chosenShapes[s] = shape
+      
+    print(f"    > processing {len(chosenShapes)} trapezoid candidates")
+    
     sets = []
     process = 0
     number_trapezoids = len(trapezoids)
-
-    print(f"    > processing {len(trapezoids)} trapezoid candidates")
-    print("      process: 0.00\t%")
+    chosenShapes, filteredImage = fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), chosenShapes)
+    
+    for s in chosenShapes:
+        shape = chosenShapes[s]
+        perimeter = len(shape.contour)#cv.arcLength(transformedContour, True)
+        approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
+        candidate = TrapezoidComponent(shape.component, shape.contour, approx)
+        trapezoids.append(candidate)
+    
+    cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
     
     for candidate in trapezoids:
         if not candidate.isStart and not candidate.isRegistered:
@@ -141,12 +141,8 @@ for picturename in pictures:
             
             findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
             
-            process += env.found_trapezoids
-
             if env.found_trapezoids>=1:
                 sets.append(env)
-            status = round(process/number_trapezoids*100,2)    
-            print(f"\033[A      process: {status}%  ")
 
     for env in sets:
         for i in range(len(env.cell_construct)):
