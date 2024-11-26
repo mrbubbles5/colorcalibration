@@ -6,20 +6,22 @@ Created on Wed Sep  4 15:54:35 2024
 @author: Justus Eggert
 """
 
-from datetime import date
-#from matplotlib import pyplot as plt
-#from matplotlib import image as mpimg
 
+import math
+import os
 import resource
 import sys
 import time
-import os
-import math
-from  random import *
-import cv2 as cv
 
-from TrapezoidChecker import *
+import cv2 as cv
+import numpy as np
+
+from datetime import date
+from random import *
 from Component import *
+from TrapezoidChecker import *
+
+
 
 
 
@@ -141,30 +143,88 @@ for picturename in pictures:
             
             findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
             
-            if env.found_trapezoids>=1:
+            if env.found_trapezoids>=4:
                 sets.append(env)
 
     for env in sets:
-        for i in range(len(env.cell_construct)):
-            for j in range(len(env.cell_construct[i])):
-                member = env.cell_construct[i][j]
-                
-                if isinstance(member,Trapezoid):
-                    if member.isStart:
-                        cv.drawContours(originalImage, [member.points], -1, (0,255,0), 1)
+        #homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
+        #homography_center = findHomography(env)
+        shape = originalImage.shape
+        homography_center_norm = findHomography_normalized(env, shape)
+        
+        # if homography_center.shape != (1,1):
+            
+        if homography_center_norm.shape != (1,1):
+            for i in range(len(env.cell_construct)):
+                for j in range(len(env.cell_construct[i])):
+                    member = env.cell_construct[i][j]
+                    
+                    if isinstance(member,TrapezoidComponent):                    
+                        if member.isStart:
+                            cv.drawContours(originalImage, np.array([member.contour]), -1, (0,255,0), 1)
+                        else:
+                            cv.drawContours(originalImage, np.array([member.contour]), -1, env.color, 1)
+                    elif isinstance(member, Maybe):
+                            #newCenter = np.matmul(homography_center,np.array([i,j,1])).astype(int)
+                            newCenter = np.matmul(homography_center_norm,np.array([i/shape[1],j/shape[0],1])).astype(int)
+                            # newA = np.matmul(homography_deltaToA,np.array([i,j,1])).astype(int)
+                            # newB = np.matmul(homography_deltaToB,np.array([i,j,1])).astype(int)
+                            # newC = np.matmul(homography_deltaToC,np.array([i,j,1])).astype(int)
+                            # newD = np.matmul(homography_deltaToD,np.array([i,j,1])).astype(int)
+                            # corners = np.array([
+                            #     newCenter[:2] + env.measure.deltaToA,
+                            #     newCenter[:2] + env.measure.deltaToB,
+                            #     newCenter[:2] + env.measure.deltaToC,
+                            #     newCenter[:2] + env.measure.deltaToD
+                            # ]).reshape((4,2))
+                            corners = np.array([
+                                newCenter[:2]*[shape[1],shape[0]] + env.measure.deltaToA,
+                                newCenter[:2]*[shape[1],shape[0]] + env.measure.deltaToB,
+                                newCenter[:2]*[shape[1],shape[0]] + env.measure.deltaToC,
+                                newCenter[:2]*[shape[1],shape[0]] + env.measure.deltaToD
+                            ]).reshape((4,2))
+                            
+                    
+                            
+                            # corners = np.array([
+                            #     newA[:2],
+                            #     newB[:2],
+                            #     newC[:2],
+                            #     newD[:2]
+                            # ]).reshape((4,2))
+                            
+                            
+                            if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+                                          (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+                                continue
+    
+                            cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
                     else:
-                        cv.drawContours(originalImage, [member.points], -1, member.color, 1)
-                elif isinstance(member,TrapezoidComponent):                    
-                    if member.isStart:
-                        cv.drawContours(originalImage, np.array([member.contour]), -1, (0,255,0), 1)
-                    else:
-                        cv.drawContours(originalImage, np.array([member.contour]), -1, env.color, 1)
-                elif isinstance(member, Maybe):
-                    if member.pointing_neighbours>=4:
-                        member = interpolate_trapezoid(env, i, j)
-                        #find_neighbours(env, i, j, member, candidates)
-                        
-                        cv.drawContours(originalImage, [member.points], -1, member.color, 2)
+                                    newCenter = np.matmul(homography_center_norm,np.array([i,j,1])).astype(int)
+                                    # newA = np.matmul(homography_deltaToA,np.array([i,j,1])).astype(int)
+                                    # newB = np.matmul(homography_deltaToB,np.array([i,j,1])).astype(int)
+                                    # newC = np.matmul(homography_deltaToC,np.array([i,j,1])).astype(int)
+                                    # newD = np.matmul(homography_deltaToD,np.array([i,j,1])).astype(int)
+                                    corners = np.array([
+                                        newCenter[:2] + env.measure.deltaToA,
+                                        newCenter[:2] + env.measure.deltaToB,
+                                        newCenter[:2] + env.measure.deltaToC,
+                                        newCenter[:2] + env.measure.deltaToD
+                                    ]).reshape((4,2))
+                                    
+                                    # corners = np.array([
+                                    #     newA[:2],
+                                    #     newB[:2],
+                                    #     newC[:2],
+                                    #     newD[:2]
+                                    # ]).reshape((4,2))
+                                    
+                                    
+                                    if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+                                                  (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+                                        continue
+            
+                                    cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)
                         
     
     stop = time.time()
