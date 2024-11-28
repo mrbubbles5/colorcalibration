@@ -88,7 +88,6 @@ for picturename in pictures:
         shape = shapes[s]
         
         if len(shape.contour)>4:
-            
             # Approximate length of contour
             perimeter = len(shape.contour)#cv.arcLength(transformedContour, True)
 
@@ -96,11 +95,6 @@ for picturename in pictures:
             #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
             #approx = cv.approxPolyDP(np.array([shape.contour]), 0.1*perimeter, True)
             approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
-
-            #for p in shape.contour:
-            #    originalImage[p[1]][p[0]] = (np.uint8(255),np.uint8(0),np.uint8(0))
-            #for p in approx:
-            #    originalImage[p[0][1]][p[0][0]] = (0,0,255)
 
             # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
@@ -128,7 +122,7 @@ for picturename in pictures:
     
     for s in chosenShapes:
         shape = chosenShapes[s]
-        perimeter = len(shape.contour)#cv.arcLength(transformedContour, True)
+        perimeter = len(shape.contour)
         approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
         candidate = TrapezoidComponent(shape.component, shape.contour, approx)
         colors, amount = collectColors(inputImage, candidate.pixels)
@@ -153,8 +147,7 @@ for picturename in pictures:
                 sets.append(env)
     
     for env in sets:
-        # # homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
-        homography_center = findHomography(env)
+        homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
                 
         if homography_center.shape != (1,1):
             shape = inputImage.shape
@@ -162,87 +155,52 @@ for picturename in pictures:
                 for j in range(len(env.cell_construct[i])):
                     member = env.cell_construct[i][j]
                     
-                    if isinstance(member,TrapezoidComponent):                    
-                        if member.isStart:
-                            cv.drawContours(originalImage, np.array([member.contour]), -1, (0,255,0), 1)
-                        else:
-                            cv.drawContours(originalImage, np.array([member.contour]), -1, env.color, 1)
-                    elif isinstance(member, Maybe):
-                        # startingPoint = tuple(env.getStartingPoint(i,j))
-                        # startingColor = inputImage[startingPoint[1]][startingPoint[0]]
-                        # neighbours = np.array([
-                        #     [0,-1],
-                        #     [1,0],
-                        #     [0,1],
-                        #     [-1,0]
-                        # ])
-                        # potentialPixels = [startingPoint]
-                        # visitedPixel = []
-                        # newRegion = [startingPoint]
+                    if isinstance(member,TrapezoidComponent):    
+                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+                        cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
+                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
                         
-                        # while len(potentialPixels)>0:
-                        #     currentPoint = potentialPixels.pop(0)
-                            
-                        #     for n in neighbours:
-                        #         newPoint = tuple(np.array(currentPoint) + n)
-                                
-                        #         if not (newPoint in visitedPixel):
-                        #             if 0<=newPoint[0]<shape[1] and 0<=newPoint[1]<shape[0]:
-                        #                 diff = startingColor.astype(int) - inputImage[newPoint[1]][newPoint[0]].astype(int)
-                        #                 norm = np.linalg.norm(diff)
-                                        
-                        #                 if norm <= env.measure.colorNormThreshold:
-                        #                     newRegion.append(tuple(newPoint))
-                        #                     potentialPixels.append(tuple(newPoint))
-                                   
-                        #     visitedPixel.append(currentPoint)
-                            
-                        #     if len(newRegion)>env.maxRegionSize:
-                        #         potentialPixels = []
-                                     
-                        # #if env.minRegionSize<=len(newRegion)<=env.maxRegionSize:
-                        # #cv.drawContours(originalImage, np.array([rejectedPixels]), -1, (0,0,255),1)
-                        # cv.drawContours(originalImage, np.array([newRegion]), -1, (0,255,0),1)
-                                
-                            
-                            newCenter = np.matmul(homography_center,np.array([i,j,1])).astype(int)
-                            # newA = np.matmul(homography_deltaToA,np.array([i,j,1])).astype(int)
-                            # newB = np.matmul(homography_deltaToB,np.array([i,j,1])).astype(int)
-                            # newC = np.matmul(homography_deltaToC,np.array([i,j,1])).astype(int)
-                            # newD = np.matmul(homography_deltaToD,np.array([i,j,1])).astype(int)
-                            corners = np.array([
-                                newCenter[:2] + env.measure.deltaToA,
-                                newCenter[:2] + env.measure.deltaToB,
-                                newCenter[:2] + env.measure.deltaToC,
-                                newCenter[:2] + env.measure.deltaToD
-                            ]).reshape((4,2))
-                            # corners = np.array([
-                            #     newA[:2],
-                            #     newB[:2],
-                            #     newC[:2],
-                            #     newD[:2]
-                            # ]).reshape((4,2))
-                            
-                            
-                            if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
-                                          (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
-                                continue
-    
-                            cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
-                    else:
-                        newCenter = np.matmul(homography_center,np.array([i,j,1])).astype(int)
+                        if member.isStart:
+                            cv.drawContours(originalImage, [member.contour], -1, (0,255,0), 1)
+                        else:
+                            cv.drawContours(originalImage, [member.contour], -1, env.color, 1)
+                    elif isinstance(member, Maybe):                            
+                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
                         corners = np.array([
-                            newCenter[:2] + env.measure.deltaToA,
-                            newCenter[:2] + env.measure.deltaToB,
-                            newCenter[:2] + env.measure.deltaToC,
-                            newCenter[:2] + env.measure.deltaToD
-                        ]).reshape((4,2))
-
+                            newA[:2]/newA[2],
+                            newB[:2]/newB[2],
+                            newC[:2]/newC[2],
+                            newD[:2]/newD[2]
+                        ]).reshape((4,2)).astype(np.int64)
                         
                         if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
                                       (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
                             continue
 
+                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,255), 1)
+                        cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
+                    else:
+                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+                        corners = np.array([
+                            newA[:2]/newA[2],
+                            newB[:2]/newB[2],
+                            newC[:2]/newC[2],
+                            newD[:2]/newD[2]
+                        ]).reshape((4,2)).astype(np.int32)
+                        
+                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+                            continue
+
+                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
                         cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)
                         pass
     

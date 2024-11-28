@@ -141,10 +141,9 @@ class Environment:
         
     def setRegionSizeThresholds(self):
         trapezoids = [
-            cell 
-            for row in self.cell_construct
-            for cell in row
-            if isinstance(cell, TrapezoidComponent)
+            cell for row in self.cell_construct
+                for cell in row
+                    if isinstance(cell, TrapezoidComponent)
         ]
         amountPixels = np.array([len(tra.pixels) for tra in trapezoids])
         
@@ -152,29 +151,29 @@ class Environment:
         self.maxRegionSize = np.max(amountPixels) 
         
         
-    def getStartingPoint(self, i, j):
-        circle = [
-            (0,-1),
-            (1,0),
-            (0,1),
-            (-1,0)
-        ]
+    # def getStartingPoint(self, i, j):
+    #     circle = [
+    #         (0,-1),
+    #         (1,0),
+    #         (0,1),
+    #         (-1,0)
+    #     ]
         
-        for c in circle:
-            if 0<=i+c[0]<len(self.cell_construct) and 0<=j+c[1]<len(self.cell_construct[0]):
-                member = self.cell_construct[i+c[0]][j+c[1]]
+    #     for c in circle:
+    #         if 0<=i+c[0]<len(self.cell_construct) and 0<=j+c[1]<len(self.cell_construct[0]):
+    #             member = self.cell_construct[i+c[0]][j+c[1]]
                 
-                if isinstance(member, TrapezoidComponent):
-                    if c==(0,-1):
-                        projection = member.center + self.measure.deltaToC + self.measure.deltaToD
-                    elif c==(1,0):
-                        projection = member.center + self.measure.deltaToD + self.measure.deltaToA
-                    if c==(0,1):
-                        projection = member.center + self.measure.deltaToA + self.measure.deltaToB
-                    else:
-                        projection = member.center + self.measure.deltaToB + self.measure.deltaToC
+    #             if isinstance(member, TrapezoidComponent):
+    #                 if c==(0,-1):
+    #                     projection = member.center + self.measure.deltaToC + self.measure.deltaToD
+    #                 elif c==(1,0):
+    #                     projection = member.center + self.measure.deltaToD + self.measure.deltaToA
+    #                 if c==(0,1):
+    #                     projection = member.center + self.measure.deltaToA + self.measure.deltaToB
+    #                 else:
+    #                     projection = member.center + self.measure.deltaToB + self.measure.deltaToC
                         
-                    return projection[0]
+    #                 return projection[0]
     
     def to_string(self):
         output = ""
@@ -277,10 +276,6 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
    
         if isinstance(tra, TrapezoidComponent):            
             projections = [
-                # [ 0,-1, tra.center + env.measure.deltaToA + env.measure.deltaToB],
-                # [ 1, 0, tra.center + env.measure.deltaToB + env.measure.deltaToC],
-                # [ 0, 1, tra.center + env.measure.deltaToC + env.measure.deltaToD],
-                # [-1, 0, tra.center + env.measure.deltaToD + env.measure.deltaToA]
                 [ 0,-1, tra.center + tra.measure.deltaToA + tra.measure.deltaToB],
                 [ 1, 0, tra.center + tra.measure.deltaToB + tra.measure.deltaToC],
                 [ 0, 1, tra.center + tra.measure.deltaToC + tra.measure.deltaToD],
@@ -318,7 +313,7 @@ def isColinear(p1, p2, p3):
     b = (p3[1]-p2[1])/(p3[0]-p2[0]) if p3[0]!=p2[0] else True
     
     return a == b
-                                          
+                                         
 
 def collectFourPoints(env):
     trapezoidPositions = [] #np.array([[-1,-1]])
@@ -333,6 +328,11 @@ def collectFourPoints(env):
                                                   for k in range(foundTrapezoids - 1)):
                     continue
                 
+                # if foundTrapezoids == 2 and isColinear(trapezoidPositions[0], trapezoidPositions[1], [i,j]):
+                #     continue
+                # if foundTrapezoids == 3 and areColinear(trapezoidPositions, [i,j]):
+                #     continue
+                
                 # if trapezoidPositions!=[] and i in np.array(trapezoidPositions)[:,:1]:
                 #     break
                 # if trapezoidPositions!=[] and j in np.array(trapezoidPositions)[:,1:]:
@@ -341,8 +341,8 @@ def collectFourPoints(env):
                 trapezoidPositions.append([i,j])
                 foundTrapezoids += 1
                 
-                if foundTrapezoids == 4:
-                    return np.array(trapezoidPositions)
+                # if foundTrapezoids == 4:
+                #     return np.array(trapezoidPositions)
                 
     return np.array(trapezoidPositions)
 
@@ -360,43 +360,41 @@ def collectPoints(env):
 
  
 def findHomography(env):
-    srcCoords = collectFourPoints(env)
-    dstCoords_center = np.array([env.cell_construct[p[0]][p[1]].center[0]  for p in srcCoords])
-    # dstCoords_deltaToA = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToA for p in srcCoords])
-    # dstCoords_deltaToB = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToB for p in srcCoords])
-    # dstCoords_deltaToC = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToC for p in srcCoords])
-    # dstCoords_deltaToD = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToD for p in srcCoords])
-    if len(srcCoords)>=4:
-        homography_center, val = cv.findHomography(srcCoords, dstCoords_center)
-        # homography_deltaToA, val = cv.findHomography(srcCoords, dstCoords_deltaToA)
-        # homography_deltaToB, val = cv.findHomography(srcCoords, dstCoords_deltaToB)
-        # homography_deltaToC, val = cv.findHomography(srcCoords, dstCoords_deltaToC)
-        # homography_deltaToD, val = cv.findHomography(srcCoords, dstCoords_deltaToD)
-
-        # return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
-        return homography_center
-    else: return np.array([[-1]])
-    # return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
-
-
-def findHomography_normalized(env,shape):
-    srcCoords = collectFourPoints(env)
-    dstCoords_center = np.array([env.cell_construct[p[0]][p[1]].center[0]  for p in srcCoords])
-    # dstCoords_deltaToA = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToA[0] for p in srcCoords])
-    # dstCoords_deltaToB = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToB[0] for p in srcCoords])
-    # dstCoords_deltaToC = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToC[0] for p in srcCoords])
-    # dstCoords_deltaToD = np.array([env.cell_construct[p[0]][p[1]].center[0] + env.cell_construct[p[0]][p[1]].measure.deltaToD[0] for p in srcCoords])
-    if len(srcCoords)==4:
-        homography_center, val = cv.findHomography(srcCoords/[shape[1],shape[0]], dstCoords_center/[shape[1],shape[0]], method = 0)
-    # homography_deltaToA, val = cv.findHomography(srcCoords, dstCoords_deltaToA)
-    # homography_deltaToB, val = cv.findHomography(srcCoords, dstCoords_deltaToB)
-    # homography_deltaToC, val = cv.findHomography(srcCoords, dstCoords_deltaToC)
-    # homography_deltaToD, val = cv.findHomography(srcCoords, dstCoords_deltaToD)
-
-        return homography_center
-    else: return np.array([[-1]])
-    # return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
-
+    srcCoords = collectPoints(env)
+    dstTrapezoids = [env.cell_construct[p[0]][p[1]]  for p in srcCoords]
+    dstCoords_center = np.array([tra.center[0]  for tra in dstTrapezoids])
+    dstCoords_deltaToA = np.array([tra.center[0] + tra.measure.deltaToA for tra in dstTrapezoids])
+    dstCoords_deltaToB = np.array([tra.center[0] + tra.measure.deltaToB for tra in dstTrapezoids])
+    dstCoords_deltaToC = np.array([tra.center[0] + tra.measure.deltaToC for tra in dstTrapezoids])
+    dstCoords_deltaToD = np.array([tra.center[0] + tra.measure.deltaToD for tra in dstTrapezoids])
+    homography_center, valC = cv.findHomography(srcCoords, dstCoords_center)
+    homography_deltaToA, valA = cv.findHomography(srcCoords, dstCoords_deltaToA)
+    homography_deltaToB, valB = cv.findHomography(srcCoords, dstCoords_deltaToB)
+    homography_deltaToC, valC = cv.findHomography(srcCoords, dstCoords_deltaToC)
+    homography_deltaToD, valD = cv.findHomography(srcCoords, dstCoords_deltaToD)
+    
+    if isinstance(homography_center, np.ndarray):
+        print("    > Homography")
+        print("        Used Point    ->    Source    ->    Destination")
+        for i in range(len(srcCoords)):
+            print(f"        {valC[i][0]}\t -> {srcCoords[i]}\t -> {dstCoords_center[i]}")
+            
+        print("")
+        print("        Homography matrix")
+        print(f"        {homography_center[0]}")
+        print(f"        {homography_center[1]}")
+        print(f"        {homography_center[2]}\n")
+        print("        Controll")
+        for point in srcCoords:
+            p = np.matmul(homography_center,np.append(point,1))
+            print(f"        {point} -> {p} -> {p[:2]/p[2]}")
+            
+        print("")
+    
+        return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
+    else:
+        print("    > Homography failed: Not enough colinear points")
+        return np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]])
 
 # def interpolate_trapezoid(env: Environment, x:int, y:int):
 #     # TODO: Does not work properly
