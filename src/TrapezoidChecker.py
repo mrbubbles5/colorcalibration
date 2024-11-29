@@ -12,6 +12,25 @@ class Empty:
     pass
 
 
+class ColorInf:
+    colors = {}
+    mean = list[float]
+    media = list[float]
+    max = list[int]
+    min = list[int]
+    var = list[float]
+    
+    def __init__(self, colors: np.ndarray, amount: np.ndarray):
+        for i in range(len(colors)):
+            self.colors[i] = (colors[i], amount[i])
+            
+        self.mean = np.mean(colors * amount.reshape(-1, 1), axis=0)
+        self.median = np.median(colors, axis=0)
+        self.max = np.max(colors, axis=0)
+        self.min = np.min(colors, axis=0)
+        self.var = np.var(colors, axis=0) 
+            
+        
 class Measure:
     deltaToA = Point
     deltaToB = Point
@@ -27,11 +46,8 @@ class Measure:
         
         self.colorNormThreshold = 0.
         
-    def setColorNormThreshold(self, colors, amount):
-        c1 = np.sum(colors[:,:1]*amount.reshape((amount.shape[0],1))) / np.sum(amount)
-        c2 = np.sum(colors[:,1:2]*amount.reshape((amount.shape[0],1))) / np.sum(amount)
-        c3 = np.sum(colors[:,2:3]*amount.reshape((amount.shape[0],1))) / np.sum(amount)
-        mean = np.array([[c1,c2,c3]])        
+    def setColorNormThreshold(self, colors: np.ndarray, amount: np.ndarray):
+        mean = np.mean(colors * amount.reshape(-1, 1), axis=0)
         norm = np.linalg.norm(colors-mean, axis=0)
         
         self.colorNormThreshold = max(norm)
@@ -72,6 +88,7 @@ class TrapezoidComponent:
     contour = PointsList
     corners = PointsList
     pixels = PointsList
+    colorInfo = ColorInf
 
     def __init__(self, component, contour, corners):
         self.isRegistered = False
@@ -88,6 +105,11 @@ class TrapezoidComponent:
         cToD = self.corners[3] - self.center
         
         self.measure = Measure(cToA, cToB, cToC, cToD)
+        self.colorInfo = None
+    
+    
+    def setColorInfo(self, colorInfo: ColorInf):
+        self.colorInfo = colorInfo
 
 class Maybe:
     pointing_neighbours = int

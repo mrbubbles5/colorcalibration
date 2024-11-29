@@ -126,8 +126,10 @@ for picturename in pictures:
         approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
         candidate = TrapezoidComponent(shape.component, shape.contour, approx)
         colors, amount = collectColors(inputImage, candidate.pixels)
+        colorInfo = ColorInf(colors, amount)
         
         candidate.measure.setColorNormThreshold(colors, amount)
+        candidate.setColorInfo(colorInfo)
         trapezoids.append(candidate)
     
     cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
@@ -194,7 +196,7 @@ for picturename in pictures:
                             newB[:2]/newB[2],
                             newC[:2]/newC[2],
                             newD[:2]/newD[2]
-                        ]).reshape((4,2)).astype(np.int32)
+                        ]).reshape((4,2)).astype(np.int64)
                         
                         if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
                                       (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
