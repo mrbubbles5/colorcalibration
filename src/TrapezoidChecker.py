@@ -1,15 +1,12 @@
 import cv2 as cv
 import math as math
 import numpy as np
+import enum as Enum
 
 
 Vector = list[float]
 Point = list[Vector]
 PointsList = list[Point]
-
-
-class Empty:
-    pass
 
 
 class ColorInf:
@@ -19,16 +16,22 @@ class ColorInf:
     max = list[int]
     min = list[int]
     var = list[float]
+    stdDeviation = list[float]
     
-    def __init__(self, colors: np.ndarray, amount: np.ndarray):
-        for i in range(len(colors)):
-            self.colors[i] = (colors[i], amount[i])
+    def __init__(self, colors: np.ndarray):
+        uColors, amount = np.unique(colors,axis=0, return_counts=True)
+        
+        for i in range(len(uColors)):
+            self.colors[i] = (uColors[i], amount[i])
             
-        self.mean = np.mean(colors * amount.reshape(-1, 1), axis=0)
+        weights = amount.reshape(-1,1)    
+        
+        self.mean = np.sum(uColors*weights, axis=0)/ np.sum(weights)
+        self.var = np.sum(weights*((uColors - self.mean)**2),axis=0)/np.sum(weights)
+        self.stdDeviation = self.var**(1/2)
         self.median = np.median(colors, axis=0)
         self.max = np.max(colors, axis=0)
         self.min = np.min(colors, axis=0)
-        self.var = np.var(colors, axis=0) 
             
         
 class Measure:
@@ -46,11 +49,12 @@ class Measure:
         
         self.colorNormThreshold = 0.
         
-    def setColorNormThreshold(self, colors: np.ndarray, amount: np.ndarray):
-        mean = np.mean(colors * amount.reshape(-1, 1), axis=0)
-        norm = np.linalg.norm(colors-mean, axis=0)
+    def setColorNormThreshold(self, colors: np.ndarray):
+        uColors, amount = np.unique(colors, axis=0, return_counts=True)
+        mean = np.mean(uColors * amount.reshape(-1, 1), axis=0)
+        norm = np.linalg.norm(uColors-mean, axis=0)
         
-        self.colorNormThreshold = max(norm)
+        self.colorNormThreshold = np.max(norm)
 
     def orderMeasure(self, externalMeasure):
         oldMeasure = np.array([self.deltaToA, self.deltaToB, self.deltaToC, self.deltaToD])
@@ -76,8 +80,8 @@ def collectColors(img, pixels):
     for p in pixels:
         colors.append(img[p[1]][p[0]])
     
-    return np.unique(np.array(colors), axis=0, return_counts=True)
-        
+    return np.array(colors)
+
 
 class TrapezoidComponent:
     isRegistered = bool
@@ -90,11 +94,11 @@ class TrapezoidComponent:
     pixels = PointsList
     colorInfo = ColorInf
 
-    def __init__(self, component, contour, corners):
+    def __init__(self, pixels, contour, corners):
         self.isRegistered = False
         self.isStart = False
-        self.area = len(component.pixels)
-        self.pixels = component.pixels
+        self.area = len(pixels)
+        self.pixels = pixels
         self.contour = contour
         self.corners = np.array(corners)
         self.center = (np.sum(self.pixels, axis=0, keepdims=True) * 1/self.area).astype(int)
@@ -110,6 +114,15 @@ class TrapezoidComponent:
     
     def setColorInfo(self, colorInfo: ColorInf):
         self.colorInfo = colorInfo
+        
+
+class ProjectedTrapezoidComponent(TrapezoidComponent):    
+    def __init__(self, pixels, contour, corners):
+        super().__init__(pixels, contour, corners)
+ 
+
+class Empty:
+    pass                   
 
 class Maybe:
     pointing_neighbours = int
@@ -117,10 +130,18 @@ class Maybe:
     def __init__(self):
         self.pointing_neighbours = 0
 
+class Rejected:
+    pass
+
 class Environment:
     found_trapezoids = int
     color = (int,int,int)
     measure = Measure
+    minRegionSize = int
+    maxRegionSize = int
+    meanStandardDeviation = float
+    maxStandardDeviation = float
+    minStandardDeviation = float
     
     def __init__(self):
         self.cell_construct = [[Empty() for j in range(0,11)] for i in range(0,11)]
@@ -129,10 +150,13 @@ class Environment:
         self.measure = None
         self.minRegionSize = 0
         self.maxRegionSize = 0
+        self.meanStandardDeviation = 0.
+        self.maxStandardDeviation = 0.
+        self.minStandardDeviation = 0.
 
-    def add_element(self,i,j,ele):
+    def addElement(self,i,j,ele):
         if not 0<=i<len(self.cell_construct) or not 0<=j<len(self.cell_construct[0]):
-            print(f"WARNING: tried access to cells with indices i: {i} and j: {j}")
+            #print(f"WARNING: tried access to cells with indices i: {i} and j: {j}")
             return
         if ele is None:
             if isinstance(self.cell_construct[i][j], Maybe):
@@ -148,59 +172,74 @@ class Environment:
                  ele.measure.orderMeasure(self.measure)
                  self.cell_construct[i][j] = ele
                  self.found_trapezoids += 1
+        elif isinstance(ele, ProjectedTrapezoidComponent):
+            if not isinstance(self.cell_construct[i][j], ProjectedTrapezoidComponent):
+                ele.isRegistered = True
+                ele.measure.orderMeasure(self.measure)
+                self.cell_construct[i][j] = ele
+                self.found_trapezoids += 1
+        elif isinstance(ele, Rejected):
+            self.cell_construct[i][j] = ele
                 
     
-    def setColorThreshold(self, img):
-        trapezoids = [
-            cell 
+    def setColorThreshold(self):
+        trapezoids = [cell 
             for row in self.cell_construct
-            for cell in row
-            if isinstance(cell, TrapezoidComponent)
+                for cell in row
+                    if isinstance(cell, TrapezoidComponent)
         ]
         colorThresholds = np.array([tra.measure.colorNormThreshold for tra in trapezoids])
         self.measure.colorNormThreshold = np.max(colorThresholds)
         
         
     def setRegionSizeThresholds(self):
-        trapezoids = [
-            cell for row in self.cell_construct
+        trapezoids = [cell 
+            for row in self.cell_construct
                 for cell in row
                     if isinstance(cell, TrapezoidComponent)
         ]
         amountPixels = np.array([len(tra.pixels) for tra in trapezoids])
         
         self.minRegionSize = np.min(amountPixels)
-        self.maxRegionSize = np.max(amountPixels) 
+        self.maxRegionSize = np.max(amountPixels)
+        
+    
+    def setMeanStandardDeviation(self):
+        trapezoids = np.array([el.colorInfo.stdDeviation
+            for row in self.cell_construct
+                for el in row
+                    if isinstance(el, TrapezoidComponent)
+        ])
+        
+        self.meanStandardDeviation = np.mean(trapezoids,axis=0)
+        
+    
+    def setMaxStandardDeviation(self):
+        trapezoids = np.array([el.colorInfo.stdDeviation
+            for row in self.cell_construct
+                for el in row
+                    if isinstance(el, TrapezoidComponent)
+        ])
+        
+        self.maxStandardDeviation = np.max(trapezoids,axis=0)
+        
+    
+    def setMinStandardDeviation(self):
+        trapezoids = np.array([el.colorInfo.stdDeviation
+            for row in self.cell_construct
+                for el in row
+                    if isinstance(el, TrapezoidComponent)
+        ])
+        
+        self.minStandardDeviation = np.min(trapezoids,axis=0)
         
         
-    # def getStartingPoint(self, i, j):
-    #     circle = [
-    #         (0,-1),
-    #         (1,0),
-    #         (0,1),
-    #         (-1,0)
-    #     ]
-        
-    #     for c in circle:
-    #         if 0<=i+c[0]<len(self.cell_construct) and 0<=j+c[1]<len(self.cell_construct[0]):
-    #             member = self.cell_construct[i+c[0]][j+c[1]]
-                
-    #             if isinstance(member, TrapezoidComponent):
-    #                 if c==(0,-1):
-    #                     projection = member.center + self.measure.deltaToC + self.measure.deltaToD
-    #                 elif c==(1,0):
-    #                     projection = member.center + self.measure.deltaToD + self.measure.deltaToA
-    #                 if c==(0,1):
-    #                     projection = member.center + self.measure.deltaToA + self.measure.deltaToB
-    #                 else:
-    #                     projection = member.center + self.measure.deltaToB + self.measure.deltaToC
-                        
-    #                 return projection[0]
     
     def to_string(self):
-        output = ""
+        output = "    |> Structure\n"
         color = (0,0,0)
         for j in range(0,len(self.cell_construct[0])):
+            output += "    |\t"
             for i in range(0,len(self.cell_construct)):
                 member = self.cell_construct[i][j]
                 
@@ -209,16 +248,15 @@ class Environment:
                 elif isinstance(member, Maybe):
                     output += "M, "
                 elif isinstance(member,TrapezoidComponent):
-                    color = member.color
+                    #color = member.color
                     if member.isStart:
                         output += "*, "
                     else:
                         output += "T, "
             
             output += "\n"
-        output += str(color) + "\n"
-            
-        
+        #output += str(color) + "\n"
+        output += "    |"    
         return output
     
     def to_string_curr(self,x,y):
@@ -239,7 +277,21 @@ class Environment:
         
         return output
         
-
+    
+def setNewMaybeNeighbours(env, maybeCells, i,j):
+    circle = [
+    (0,-1),(1,0),(0,1),(-1,0)    
+    ]
+    
+    for (k,l) in circle:
+        if 0<=i+k<len(env.cell_construct) and 0<=j+l<len(env.cell_construct[i]):
+            ele = env.cell_construct[i+k][j+l]
+            
+            if isinstance(ele, Empty):
+                env.cell_construct[i+k][j+l] = Maybe()
+                if not (i+k,j+l) in maybeCells:
+                    maybeCells.append((i+k,j+l))  
+                    
 
 def includes_point_RayCast(trapezoid, point):
 # An Algorithm for Judging Points Inside or Outside A Polygon
@@ -287,11 +339,10 @@ def includesPoint(trapezoid, point):
 
 def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent, neighbours:list[TrapezoidComponent]):
     if not 0<=x<len(env.cell_construct) or not 0<=y<len(env.cell_construct[0]):
-        print(f"    > WARNING: tried to access cells with indices x: {x} and y: {y}")
         return 
     
     if tra == None or not tra.isRegistered:
-        env.add_element(x, y, tra)
+        env.addElement(x, y, tra)
         
         if tra == None:
             return
@@ -303,21 +354,15 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                 [ 0, 1, tra.center + tra.measure.deltaToC + tra.measure.deltaToD],
                 [-1, 0, tra.center + tra.measure.deltaToD + tra.measure.deltaToA]
             ]
-
+            
             for p in projections:
                     [i,j,projection] = p   
 
-                    if projection[0][0]==311 and projection[0][1]==992:
-                        print("Test")
-
                     if not (0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[0])):
-                        print("    > WARNING: tried to access out of bound cells")
+                        #print("    > WARNING: tried to access out of bound cells")
                         return
                     if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
                         continue
-
-                    # if 0<=projection[0][0]<img.shape[1] and 0<=projection[0][1]<img.shape[0]:
-                    #     img[projection[0][1]][projection[0][0]] = env.color
 
                     for k,neighbour in enumerate(neighbours):
                         if not (neighbour.isRegistered or neighbour.isStart):
@@ -349,22 +394,9 @@ def collectFourPoints(env):
                 if foundTrapezoids >= 2 and all(isColinear(trapezoidPositions[k], trapezoidPositions[k + 1], [i, j]) 
                                                   for k in range(foundTrapezoids - 1)):
                     continue
-                
-                # if foundTrapezoids == 2 and isColinear(trapezoidPositions[0], trapezoidPositions[1], [i,j]):
-                #     continue
-                # if foundTrapezoids == 3 and areColinear(trapezoidPositions, [i,j]):
-                #     continue
-                
-                # if trapezoidPositions!=[] and i in np.array(trapezoidPositions)[:,:1]:
-                #     break
-                # if trapezoidPositions!=[] and j in np.array(trapezoidPositions)[:,1:]:
-                #     continue
 
                 trapezoidPositions.append([i,j])
                 foundTrapezoids += 1
-                
-                # if foundTrapezoids == 4:
-                #     return np.array(trapezoidPositions)
                 
     return np.array(trapezoidPositions)
 
@@ -396,56 +428,153 @@ def findHomography(env):
     homography_deltaToD, valD = cv.findHomography(srcCoords, dstCoords_deltaToD)
     
     if isinstance(homography_center, np.ndarray):
-        print("    > Homography")
-        print("        Used Point    ->    Source    ->    Destination")
+        print("    |> Homography")
+        print("    |   Used Point\tSource\t\tDestination")
         for i in range(len(srcCoords)):
-            print(f"        {valC[i][0]}\t -> {srcCoords[i]}\t -> {dstCoords_center[i]}")
+            print(f"    |   {valC[i][0]}\t\t{srcCoords[i]}\t\t{dstCoords_center[i]}")
             
-        print("")
-        print("        Homography matrix")
-        print(f"        {homography_center[0]}")
-        print(f"        {homography_center[1]}")
-        print(f"        {homography_center[2]}\n")
-        print("        Controll")
+        print("    |")
+        print("    |   Homography matrix")
+        print(f"    |   {homography_center[0]}")
+        print(f"    |   {homography_center[1]}")
+        print(f"    |   {homography_center[2]}")
+        print("    |")
+        print("    |   Controll")
         for point in srcCoords:
             p = np.matmul(homography_center,np.append(point,1))
-            print(f"        {point} -> {p} -> {p[:2]/p[2]}")
+            print(f"    |   {point}\t->\t{p}\t->\t{p[:2]/p[2]}")
             
-        print("")
+        print("    |")
     
         return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
     else:
-        print("    > Homography failed: Not enough colinear points")
+        print("    |> Homography failed: Not enough colinear points")
         return np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]])
 
-# def interpolate_trapezoid(env: Environment, x:int, y:int):
-#     # TODO: Does not work properly
-#     center = [0,0]
-#     l = 1/env.cell_construct[x][y].pointing_neighbours
 
-#     for i in range(-1,2,1):
-#         for j in range(-1,2,1):
-#             if 0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[i]):
-#                 if not (i==0 and j==0):
-#                     if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
-#                         center = add(center, env.cell_construct[x+i][y+j].center[0])     
+def nLEQ(firstColor, secondColor, n):
+    leq = firstColor <= secondColor
+    count = sum(leq)
+    return count >= n
     
-#     center = chop(scalMult(l, center))
-#     deltal = env.measure.deltal[0]
-#     deltar = env.measure.deltar[0]
-#     points = [
-#         [chop(add(center, add(scalMult(-1/2, deltal), scalMult(-1/2, deltar))))],
-#         [chop(add(center, add(scalMult(-1/2, deltal), scalMult(1/2, deltar))))],
-#         [chop(add(center, add(scalMult(1/2, deltal), scalMult(1/2, deltar))))],
-#        [chop(add(center, add(scalMult(1/2, deltal), scalMult(-1/2, deltar))))]]
-#     # tra = Trapezoid(np.array(points), False, env.color)
-#     # tra.isRegistered = True
-#     # env.cell_construct[x][y] = tra
+
+
+def evaluateMaybeCell(coloredImage, env, corners, x, y):
+    shape = coloredImage.shape
+    mask = np.zeros((shape[0],shape[1]))
     
-#     return tra
+    cv.drawContours(mask, [corners], -1, 1, thickness=cv.FILLED)
+    cv.drawContours(mask, [corners], -1, 2, 1)
+        
+    contour = np.argwhere((mask == 2))
+    pixels = np.vstack((np.argwhere((mask == 1)), contour))
+    tra = ProjectedTrapezoidComponent(pixels[...,::-1], contour[...,::-1], corners)        
+    colors = collectColors(coloredImage, tra.pixels)
+
+    tra.measure.setColorNormThreshold(colors)
+    tra.setColorInfo(ColorInf(colors))
+    
+    if np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation):
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Mean")
+        
+        return True, tra
+    elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
+        mean = tra.colorInfo.mean
+        stdDeviation = tra.colorInfo.stdDeviation
+        deviation = np.abs(colors-mean)
+        inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
+        inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
+        tra.pixels = inRange
+        
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Partial")
+        
+        return True, tra    
+        
+    print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{False}")
+    
+    return False, Rejected()
     
         
+def getCornerProjections(homographies,i,j,shape):
+    homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = homographies
+    newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+    newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+    newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+    newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+    corners = np.array([
+        newA[:2]/newA[2],
+        newB[:2]/newB[2],
+        newC[:2]/newC[2],
+        newD[:2]/newD[2]
+    ]).reshape((4,2)).astype(np.int64)
     
+    if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < shape[0]) &
+                  (corners[:, 0] >= 0) & (corners[:, 0] < shape[1])):
+        return None
+    
+    return corners
+
+    
+def evaluateMaybeCells(coloredImage, env):
+        homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
+        homographies = (homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD)
+        maybeCells = []
+        shape = coloredImage.shape
+        
+        print("    |> Evaluate maybe cells")
+        print("    |   x\ty\t\tcalculated standard deviation => accepted")
+        
+        if homography_center.shape != (1,1):
+            for i in range(len(env.cell_construct)):
+                for j in range(len(env.cell_construct[i])):
+                    member = env.cell_construct[i][j]                 
+
+                    if isinstance(member, Maybe): 
+                        maybeCells.append((i,j))
+        
+            while len(maybeCells)>0:
+                (i,j) = maybeCells.pop(0)                        
+                corners = getCornerProjections(homographies, i, j, shape)
+        
+                if isinstance(corners, np.ndarray):                           
+                    isAccepted, maybeTra = evaluateMaybeCell(coloredImage, env, corners, i, j)
+                    
+                    if isAccepted:
+                        setNewMaybeNeighbours(env, maybeCells,i,j)
+    
+                    env.addElement(i,j,maybeTra)
+                    
+                else:
+                    env.addElement(i,j,Rejected())
+                
+        
+def cleanProjectedCells(env, i, j):
+    circle = [
+    (0,-1),(1,0),(0,1),(-1,0)    
+    ]
+    neighboursToCheck = []
+    neighbourCount = 0
+    rejectedCount = 0    
+    
+    for (k,l) in circle:
+        if 0<=i+k<len(env.cell_construct) and 0<=j+l<len(env.cell_construct[i]):
+            neighbour = env.cell_construct[i+k][j+l]
+            
+            if isinstance(neighbour, ProjectedTrapezoidComponent):
+                neighbourCount += 1
+                neighboursToCheck.append((i+k,j+l))
+            elif isinstance(neighbour, TrapezoidComponent):
+                neighbourCount += 1
+            else:
+                rejectedCount += 1
+                
+            if rejectedCount == 2 and neighbourCount == 2:
+                pass
+            elif rejectedCount < 2:
+                pass
+            else:
+                
+            
     
     
     

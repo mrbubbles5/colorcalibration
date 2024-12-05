@@ -124,11 +124,11 @@ for picturename in pictures:
         shape = chosenShapes[s]
         perimeter = len(shape.contour)
         approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
-        candidate = TrapezoidComponent(shape.component, shape.contour, approx)
-        colors, amount = collectColors(inputImage, candidate.pixels)
-        colorInfo = ColorInf(colors, amount)
+        candidate = TrapezoidComponent(shape.component.pixels, shape.contour, approx)
+        colors = collectColors(inputImage, candidate.pixels)
+        colorInfo = ColorInf(colors)
         
-        candidate.measure.setColorNormThreshold(colors, amount)
+        candidate.measure.setColorNormThreshold(colors)
         candidate.setColorInfo(colorInfo)
         trapezoids.append(candidate)
     
@@ -142,13 +142,44 @@ for picturename in pictures:
             env.measure = candidate.measure
             
             findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
-            env.setColorThreshold(inputImage)
-            env.setRegionSizeThresholds()
             
             if env.found_trapezoids>=4:
+                env.setColorThreshold()
+                env.setRegionSizeThresholds()
+                env.setMeanStandardDeviation()
+                env.setMaxStandardDeviation()
+                env.setMinStandardDeviation()
                 sets.append(env)
     
     for env in sets:
+        print(f"    |> Environment {env}")
+        print("    |-----")
+        
+        print(env.to_string())
+        
+        print("    |> Statistics")
+        print("    |   Trapezoids:")
+        print("    |   x\ty\tvariance\t\t\t\t\tstandard deviation")
+        for x,row in enumerate(env.cell_construct):
+            for y,ele in enumerate(row):
+                if isinstance(ele, TrapezoidComponent):
+                    print(f"    |   {x}\t{y}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+        
+        print("    |")
+        print("    |   Mean standard deviation")
+        print(f"    |   {env.meanStandardDeviation}")
+        print("    |")
+        print("    |")
+        print("    |   Max standard deviation")
+        print(f"    |   {env.maxStandardDeviation}")
+        print("    |")
+        print("    |")
+        print("    |   Min standard deviation")
+        print(f"    |   {env.minStandardDeviation}")
+        print("    |")
+        
+        evaluateMaybeCells(inputImage, env)
+        
         homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
                 
         if homography_center.shape != (1,1):
@@ -157,7 +188,13 @@ for picturename in pictures:
                 for j in range(len(env.cell_construct[i])):
                     member = env.cell_construct[i][j]
                     
-                    if isinstance(member,TrapezoidComponent):    
+                    
+                    if isinstance(member,ProjectedTrapezoidComponent):    
+                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+                        cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
+                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
+                        cv.drawContours(originalImage, [member.pixels], -1, (100,100,100), 1)
+                    elif isinstance(member,TrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
@@ -185,6 +222,25 @@ for picturename in pictures:
 
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,255), 1)
                         cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
+                    elif isinstance(member, Rejected):
+                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+                        corners = np.array([
+                            newA[:2]/newA[2],
+                            newB[:2]/newB[2],
+                            newC[:2]/newC[2],
+                            newD[:2]/newD[2]
+                        ]).reshape((4,2)).astype(np.int64)
+                        
+                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+                            continue
+
+                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
+                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
                     else:
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
@@ -203,9 +259,9 @@ for picturename in pictures:
                             continue
 
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
-                        cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)
-                        pass
-    
+                        cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)                        
+                        
+        print("    |-----")
     stop = time.time()
     
     cv.imwrite("./result/" + date + "--" + picturename+fformat, originalImage)
