@@ -37,7 +37,8 @@ def collectComponents(labeledBinImage, amountLabels, stats, minWeight):
     imgShape = labeledBinImage.shape
     
     for label in range(1, amountLabels):
-        if stats[label][4]>minWeight:
+        #if stats[label][4]>minWeight:
+        if stats[label][4]>10:
             componentPixelList[label] = (Counter(),np.zeros((stats[label][4],2)).astype(int))
     
     for x in range(imgShape[1]):
@@ -138,8 +139,15 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
     
     
     areas, counts = np.unique(stats[:,4], return_counts=True)
+
+    print("    > Component size distribution")
+    print(f"     Areas     =\t {areas}")
+    print(f"     Counts    =\t {counts}")
+
     minWeightIndex = np.argmax(counts)
     minWeight = areas[minWeightIndex]
+
+    print(f"     Peak Size =\t {minWeight}")
     #plt.plot(areas,counts,'o')
     #plt.show()
     
