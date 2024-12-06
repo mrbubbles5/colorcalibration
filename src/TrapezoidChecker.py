@@ -117,9 +117,13 @@ class TrapezoidComponent:
         
 
 class ProjectedTrapezoidComponent(TrapezoidComponent):    
+    registered = bool
+    isVisited = bool
+
     def __init__(self, pixels, contour, corners):
         super().__init__(pixels, contour, corners)
- 
+        self.registered = False
+        self.isVisited = False
 
 class Empty:
     pass                   
@@ -142,7 +146,8 @@ class Environment:
     meanStandardDeviation = float
     maxStandardDeviation = float
     minStandardDeviation = float
-    
+    homographies = tuple
+
     def __init__(self):
         self.cell_construct = [[Empty() for j in range(0,11)] for i in range(0,11)]
         self.found_trapezoids = 0
@@ -153,6 +158,8 @@ class Environment:
         self.meanStandardDeviation = 0.
         self.maxStandardDeviation = 0.
         self.minStandardDeviation = 0.
+        self.homographies = (np.zeros((1,1)))
+
 
     def addElement(self,i,j,ele):
         if not 0<=i<len(self.cell_construct) or not 0<=j<len(self.cell_construct[0]):
@@ -190,7 +197,11 @@ class Environment:
         ]
         colorThresholds = np.array([tra.measure.colorNormThreshold for tra in trapezoids])
         self.measure.colorNormThreshold = np.max(colorThresholds)
-        
+    
+
+    def setHomographies(self, homographies):
+        self.homographies = homographies
+
         
     def setRegionSizeThresholds(self):
         trapezoids = [cell 
@@ -233,8 +244,7 @@ class Environment:
         
         self.minStandardDeviation = np.min(trapezoids,axis=0)
         
-        
-    
+            
     def to_string(self):
         output = "    |> Structure\n"
         color = (0,0,0)
@@ -255,9 +265,10 @@ class Environment:
                         output += "T, "
             
             output += "\n"
-        #output += str(color) + "\n"
+
         output += "    |"    
         return output
+    
     
     def to_string_curr(self,x,y):
         output = ""
@@ -409,7 +420,6 @@ def collectPoints(env):
             tra = env.cell_construct[i][j]
             if isinstance(tra, TrapezoidComponent):
                 trapezoidPositions.append([i,j])
-
     return np.array(trapezoidPositions)
 
  
@@ -446,10 +456,10 @@ def findHomography(env):
             
         print("    |")
     
-        return homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD
+        return (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD)
     else:
         print("    |> Homography failed: Not enough colinear points")
-        return np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]])
+        return (np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]))
 
 
 def nLEQ(firstColor, secondColor, n):
@@ -457,7 +467,6 @@ def nLEQ(firstColor, secondColor, n):
     count = sum(leq)
     return count >= n
     
-
 
 def evaluateMaybeCell(coloredImage, env, corners, x, y):
     shape = coloredImage.shape
@@ -495,8 +504,8 @@ def evaluateMaybeCell(coloredImage, env, corners, x, y):
     return False, Rejected()
     
         
-def getCornerProjections(homographies,i,j,shape):
-    homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = homographies
+def getCornerProjections(env,i,j,shape):
+    _, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = env.homographies
     newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
     newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
     newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
@@ -516,8 +525,9 @@ def getCornerProjections(homographies,i,j,shape):
 
     
 def evaluateMaybeCells(coloredImage, env):
-        homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
-        homographies = (homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD)
+        env.setHomographies(findHomography(env))
+        
+        homography_center, _, _, _, _ = env.homographies
         maybeCells = []
         shape = coloredImage.shape
         
@@ -534,7 +544,7 @@ def evaluateMaybeCells(coloredImage, env):
         
             while len(maybeCells)>0:
                 (i,j) = maybeCells.pop(0)                        
-                corners = getCornerProjections(homographies, i, j, shape)
+                corners = getCornerProjections(env, i, j, shape)
         
                 if isinstance(corners, np.ndarray):                           
                     isAccepted, maybeTra = evaluateMaybeCell(coloredImage, env, corners, i, j)
@@ -548,32 +558,52 @@ def evaluateMaybeCells(coloredImage, env):
                     env.addElement(i,j,Rejected())
                 
         
-def cleanProjectedCells(env, i, j):
+def cleanProjectedCell(env, i, j):
     circle = [
     (0,-1),(1,0),(0,1),(-1,0)    
     ]
     neighboursToCheck = []
     neighbourCount = 0
-    rejectedCount = 0    
-    
+    projectedNeighbourCount = 0
+    current = env.cell_construct[i][j]
+
     for (k,l) in circle:
         if 0<=i+k<len(env.cell_construct) and 0<=j+l<len(env.cell_construct[i]):
             neighbour = env.cell_construct[i+k][j+l]
             
             if isinstance(neighbour, ProjectedTrapezoidComponent):
-                neighbourCount += 1
-                neighboursToCheck.append((i+k,j+l))
+                if neighbour.registered:
+                    neighbourCount += 1
+                else:
+                    if not neighbour.isVisited:    
+                        neighbour.isVisited = True
+                        neighboursToCheck.append((i+k,j+l))
             elif isinstance(neighbour, TrapezoidComponent):
                 neighbourCount += 1
-            else:
-                rejectedCount += 1
-                
-            if rejectedCount == 2 and neighbourCount == 2:
-                pass
-            elif rejectedCount < 2:
-                pass
-            else:
-                
+
+    if len(neighboursToCheck)!=0:
+        for (k,l) in neighboursToCheck:
+            cleanProjectedCell(env,k,l)
+               
+    current.isVisited = False
+
+    if neighbourCount >= 2:
+            current.registered = True
+
+
+def cleanProjectedCells(env):
+    for i in range(len(env.cell_construct)):
+        for j in range(len(env.cell_construct[i])):
+            cleanProjectedCell(env, i, j)
+
+    for i in range(len(env.cell_construct)):
+        for j in range(len(env.cell_construct[i])):
+            tra = env.cell_construct[i][j]
+
+            if isinstance(tra, ProjectedTrapezoidComponent) and not tra.registered:
+                    env.cell_construct[i][j] = Rejected()
+
+    
             
     
     
