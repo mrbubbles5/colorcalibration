@@ -6,7 +6,7 @@ Created on Wed Sep  4 15:54:35 2024
 @author: Justus Eggert
 """
 
-
+import json
 import math
 import os
 import resource
@@ -16,16 +16,32 @@ import time
 import cv2 as cv
 import numpy as np
 
+import Component as C
+import 
+import TrapezoidChecker as TC
+
 from datetime import date
 from random import *
-from Component import *
-from TrapezoidChecker import *
 
 
+#if __name__ == "__main__":
+#    tar_dir = str(sys.arg[1])
 
+class Encoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, np.int64):
+            return int(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        if isinstance(obj, (TC.Rejected, TC.Maybe, TC.Empty)):
+            return {}
+        if isinstance(obj, (TC.Environment, TC.TrapezoidComponent, TC.ProjectedTrapezoidComponent, TC.ColorInf, TC.Measure)):
+            return obj.__dict__
 
+        return super().default(obj)
 
 tar_dir = "../tests/target/"
+
 res_dir = "./result/"
 
 date = str(date.today())
@@ -34,6 +50,9 @@ fformat = ".png"
 pictures = os.listdir(tar_dir)
 
 for picturename in pictures:
+    #print(res_dir + tar_dir.replace("/","--").replace("..","")+picturename+".json")
+    results = open("test.json","w")
+
     picturelist = picturename.split('.')
     picturename = picturelist[0]
     extension = picturelist[1]
@@ -45,11 +64,13 @@ for picturename in pictures:
     # Read the input image
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
-
+    bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
+    
     # Split color room   
     #hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
     #splitted = cv.split(hsv)
-    grayScale = cv.cvtColor(inputImage,cv.COLOR_RGB2GRAY) 
+    #grayScale = cv.cvtColor(inputImage,cv.COLOR_RGB2GRAY) 
+    grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY) 
 
     #cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
     #cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
@@ -63,8 +84,8 @@ for picturename in pictures:
     # Kerner support 8MB storage per default. this causes segfault. See here:
     #https://unix.stackexchange.com/questions/145557/how-does-stack-allocation-work-in-linux/239323#239323
     #https://stackoverflow.com/questions/3323001/what-is-the-maximum-recursion-depth-and-how-to-increase-it
-    sys.setrecursionlimit(shape[0]*shape[1]//2)
-    resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,resource.RLIM_INFINITY])
+    #sys.setrecursionlimit(shape[0]*shape[1]//2)
+    #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,resource.RLIM_INFINITY])
     #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,4*1024*1024*1024])
 
     #adaptiveThresholdImg = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,21,0)
@@ -73,7 +94,7 @@ for picturename in pictures:
     cv.imwrite("./result/bin/gray_" +picturename+fformat, grayScale)
     cv.imwrite("./result/bin/" +picturename+fformat, adaptiveThresholdImg)
     
-    shapes = collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
+    shapes = C.collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
     
     print("    > collected all relevant components")
     cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptiveThresholdImg)
@@ -118,15 +139,15 @@ for picturename in pictures:
     sets = []
     process = 0
     number_trapezoids = len(trapezoids)
-    chosenShapes, filteredImage = fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), chosenShapes)
+    chosenShapes, filteredImage = C.fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), chosenShapes)
     
     for s in chosenShapes:
         shape = chosenShapes[s]
         perimeter = len(shape.contour)
         approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
-        candidate = TrapezoidComponent(shape.component.pixels, shape.contour, approx)
-        colors = collectColors(inputImage, candidate.pixels)
-        colorInfo = ColorInf(colors)
+        candidate = TC.TrapezoidComponent(shape.component.pixels, shape.contour, approx)
+        colors = TC.collectColors(inputImage, candidate.pixels)
+        colorInfo = TC.ColorInf(colors)
         
         candidate.measure.setColorNormThreshold(colors)
         candidate.setColorInfo(colorInfo)
@@ -136,12 +157,12 @@ for picturename in pictures:
     
     for candidate in trapezoids:
         if not candidate.isStart and not candidate.isRegistered:
-            env = Environment()
+            env = TC.Environment()
             candidate.isStart = True
             env.color = (randint(0,256),randint(0,256),randint(0,256))
             env.measure = candidate.measure
             
-            findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
+            TC.findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
             
             if env.found_trapezoids>=4:
                 env.setColorThreshold()
@@ -150,7 +171,12 @@ for picturename in pictures:
                 env.setMaxStandardDeviation()
                 env.setMinStandardDeviation()
                 sets.append(env)
-    
+
+    jsonEnvs = json.dumps(sets, cls=Encoder, indent=4) 
+    results.write(jsonEnvs)
+    results.close()
+
+
     for env in sets:
         print(f"    |> Environment {env}")
         print("    |-----")
@@ -162,7 +188,7 @@ for picturename in pictures:
         print("    |   x\ty\tvariance\t\t\t\t\tstandard deviation")
         for x,row in enumerate(env.cell_construct):
             for y,ele in enumerate(row):
-                if isinstance(ele, TrapezoidComponent):
+                if isinstance(ele, TC.TrapezoidComponent):
                     print(f"    |   {x}\t{y}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
         
         print("    |")
@@ -178,9 +204,10 @@ for picturename in pictures:
         print(f"    |   {env.minStandardDeviation}")
         print("    |")
         
-        evaluateMaybeCells(inputImage, env)
-        
-        homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = findHomography(env)
+        TC.evaluateMaybeCells(bilateralFiltered, env)
+        TC.cleanProjectedCells(env)
+
+        (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD) = env.homographies
                 
         if homography_center.shape != (1,1):
             shape = inputImage.shape
@@ -189,12 +216,12 @@ for picturename in pictures:
                     member = env.cell_construct[i][j]
                     
                     
-                    if isinstance(member,ProjectedTrapezoidComponent):    
+                    if isinstance(member,TC.ProjectedTrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
                         cv.drawContours(originalImage, [member.pixels], -1, (100,100,100), 1)
-                    elif isinstance(member,TrapezoidComponent):    
+                    elif isinstance(member,TC.TrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
@@ -203,7 +230,7 @@ for picturename in pictures:
                             cv.drawContours(originalImage, [member.contour], -1, (0,255,0), 1)
                         else:
                             cv.drawContours(originalImage, [member.contour], -1, env.color, 1)
-                    elif isinstance(member, Maybe):                            
+                    elif isinstance(member, TC.Maybe):                            
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
                         newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
@@ -222,7 +249,7 @@ for picturename in pictures:
 
                         cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,255), 1)
                         cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
-                    elif isinstance(member, Rejected):
+                    elif isinstance(member, TC.Rejected):
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
                         newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
@@ -264,7 +291,8 @@ for picturename in pictures:
         print("    |-----")
     stop = time.time()
     
-    cv.imwrite("./result/" + date + "--" + picturename+fformat, originalImage)
+    cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
+    #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
     print("    > processed " + tar_dir + picturename + '.' + extension)
     print(f"     -> in {stop - start} s")
     
