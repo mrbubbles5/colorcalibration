@@ -138,7 +138,8 @@ class Rejected:
     pass
 
 class Environment:
-    found_trapezoids = int
+    foundTrapezoids = int
+    foundProjectedTrapezoids = int
     color = (int,int,int)
     measure = Measure
     minRegionSize = int
@@ -149,8 +150,9 @@ class Environment:
     homographies = tuple
 
     def __init__(self):
-        self.cell_construct = [[Empty() for j in range(0,11)] for i in range(0,11)]
-        self.found_trapezoids = 0
+        self.cellConstruct = [[Empty() for j in range(0,11)] for i in range(0,11)]
+        self.foundTrapezoids = 0
+        self.foundProjectedTrapezoids = 0
         self.color = (0,0,0)
         self.measure = None
         self.minRegionSize = 0
@@ -162,36 +164,34 @@ class Environment:
 
 
     def addElement(self,i,j,ele):
-        if not 0<=i<len(self.cell_construct) or not 0<=j<len(self.cell_construct[0]):
+        if not 0<=i<len(self.cellConstruct) or not 0<=j<len(self.cellConstruct[0]):
             #print(f"WARNING: tried access to cells with indices i: {i} and j: {j}")
             return
         if ele is None:
-            if isinstance(self.cell_construct[i][j], Maybe):
-                self.cell_construct[i][j].pointing_neighbours += 1
+            if isinstance(self.cellConstruct[i][j], Maybe):
                 return
-            elif isinstance(self.cell_construct[i][j], Empty):
-                self.cell_construct[i][j] = Maybe()
-                self.cell_construct[i][j].pointing_neighbours += 1
+            elif isinstance(self.cellConstruct[i][j], Empty):
+                self.cellConstruct[i][j] = Maybe()
                 return
         elif isinstance(ele,TrapezoidComponent):
-            if not isinstance(self.cell_construct[i][j], TrapezoidComponent):
+            if not isinstance(self.cellConstruct[i][j], TrapezoidComponent):
                  ele.isRegistered = True
                  ele.measure.orderMeasure(self.measure)
-                 self.cell_construct[i][j] = ele
-                 self.found_trapezoids += 1
+                 self.cellConstruct[i][j] = ele
+                 self.foundTrapezoids += 1
         elif isinstance(ele, ProjectedTrapezoidComponent):
-            if not isinstance(self.cell_construct[i][j], ProjectedTrapezoidComponent):
+            if not isinstance(self.cellConstruct[i][j], ProjectedTrapezoidComponent):
                 ele.isRegistered = True
                 ele.measure.orderMeasure(self.measure)
-                self.cell_construct[i][j] = ele
-                self.found_trapezoids += 1
+                self.cellConstruct[i][j] = ele
+                self.foundProjectedTrapezoids += 1
         elif isinstance(ele, Rejected):
-            self.cell_construct[i][j] = ele
+            self.cellConstruct[i][j] = ele
                 
     
     def setColorThreshold(self):
         trapezoids = [cell 
-            for row in self.cell_construct
+            for row in self.cellConstruct
                 for cell in row
                     if isinstance(cell, TrapezoidComponent)
         ]
@@ -205,7 +205,7 @@ class Environment:
         
     def setRegionSizeThresholds(self):
         trapezoids = [cell 
-            for row in self.cell_construct
+            for row in self.cellConstruct
                 for cell in row
                     if isinstance(cell, TrapezoidComponent)
         ]
@@ -217,7 +217,7 @@ class Environment:
     
     def setMeanStandardDeviation(self):
         trapezoids = np.array([el.colorInfo.stdDeviation
-            for row in self.cell_construct
+            for row in self.cellConstruct
                 for el in row
                     if isinstance(el, TrapezoidComponent)
         ])
@@ -227,7 +227,7 @@ class Environment:
     
     def setMaxStandardDeviation(self):
         trapezoids = np.array([el.colorInfo.stdDeviation
-            for row in self.cell_construct
+            for row in self.cellConstruct
                 for el in row
                     if isinstance(el, TrapezoidComponent)
         ])
@@ -237,7 +237,7 @@ class Environment:
     
     def setMinStandardDeviation(self):
         trapezoids = np.array([el.colorInfo.stdDeviation
-            for row in self.cell_construct
+            for row in self.cellConstruct
                 for el in row
                     if isinstance(el, TrapezoidComponent)
         ])
@@ -248,10 +248,10 @@ class Environment:
     def to_string(self):
         output = "    |> Structure\n"
         color = (0,0,0)
-        for j in range(0,len(self.cell_construct[0])):
+        for j in range(0,len(self.cellConstruct[0])):
             output += "    |\t"
-            for i in range(0,len(self.cell_construct)):
-                member = self.cell_construct[i][j]
+            for i in range(0,len(self.cellConstruct)):
+                member = self.cellConstruct[i][j]
                 
                 if isinstance(member, Empty):
                     output += "E, "
@@ -272,9 +272,9 @@ class Environment:
     
     def to_string_curr(self,x,y):
         output = ""
-        for j in range(0,len(self.cell_construct[0])):
-            for i in range(0,len(self.cell_construct)):
-                member = self.cell_construct[i][j]
+        for j in range(0,len(self.cellConstruct[0])):
+            for i in range(0,len(self.cellConstruct)):
+                member = self.cellConstruct[i][j]
                 
                 if x==i and y==j:
                     output += "*, "
@@ -295,11 +295,11 @@ def setNewMaybeNeighbours(env, maybeCells, i,j):
     ]
     
     for (k,l) in circle:
-        if 0<=i+k<len(env.cell_construct) and 0<=j+l<len(env.cell_construct[i]):
-            ele = env.cell_construct[i+k][j+l]
+        if 0<=i+k<len(env.cellConstruct) and 0<=j+l<len(env.cellConstruct[i]):
+            ele = env.cellConstruct[i+k][j+l]
             
             if isinstance(ele, Empty):
-                env.cell_construct[i+k][j+l] = Maybe()
+                env.cellConstruct[i+k][j+l] = Maybe()
                 if not (i+k,j+l) in maybeCells:
                     maybeCells.append((i+k,j+l))  
                     
@@ -349,7 +349,7 @@ def includesPoint(trapezoid, point):
 
 
 def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent, neighbours:list[TrapezoidComponent]):
-    if not 0<=x<len(env.cell_construct) or not 0<=y<len(env.cell_construct[0]):
+    if not 0<=x<len(env.cellConstruct) or not 0<=y<len(env.cellConstruct[0]):
         return 
     
     if tra == None or not tra.isRegistered:
@@ -369,10 +369,10 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
             for p in projections:
                     [i,j,projection] = p   
 
-                    if not (0<=x+i<len(env.cell_construct) and 0<=y+j<len(env.cell_construct[0])):
+                    if not (0<=x+i<len(env.cellConstruct) and 0<=y+j<len(env.cellConstruct[0])):
                         #print("    > WARNING: tried to access out of bound cells")
                         return
-                    if isinstance(env.cell_construct[x+i][y+j],TrapezoidComponent):
+                    if isinstance(env.cellConstruct[x+i][y+j],TrapezoidComponent):
                         continue
 
                     for k,neighbour in enumerate(neighbours):
@@ -397,9 +397,9 @@ def collectFourPoints(env):
     trapezoidPositions = [] #np.array([[-1,-1]])
     foundTrapezoids = 0
 
-    for i in range(len(env.cell_construct)):
-        for j in range(len(env.cell_construct[i])):
-            tra = env.cell_construct[i][j]
+    for i in range(len(env.cellConstruct)):
+        for j in range(len(env.cellConstruct[i])):
+            tra = env.cellConstruct[i][j]
             if isinstance(tra, TrapezoidComponent):
                 ## Simple colinear
                 if foundTrapezoids >= 2 and all(isColinear(trapezoidPositions[k], trapezoidPositions[k + 1], [i, j]) 
@@ -415,9 +415,9 @@ def collectFourPoints(env):
 def collectPoints(env):
     trapezoidPositions = []
 
-    for i in range(len(env.cell_construct)):
-        for j in range(len(env.cell_construct[i])):
-            tra = env.cell_construct[i][j]
+    for i in range(len(env.cellConstruct)):
+        for j in range(len(env.cellConstruct[i])):
+            tra = env.cellConstruct[i][j]
             if isinstance(tra, TrapezoidComponent):
                 trapezoidPositions.append([i,j])
     return np.array(trapezoidPositions)
@@ -425,7 +425,7 @@ def collectPoints(env):
  
 def findHomography(env):
     srcCoords = collectPoints(env)
-    dstTrapezoids = [env.cell_construct[p[0]][p[1]]  for p in srcCoords]
+    dstTrapezoids = [env.cellConstruct[p[0]][p[1]]  for p in srcCoords]
     dstCoords_center = np.array([tra.center[0]  for tra in dstTrapezoids])
     dstCoords_deltaToA = np.array([tra.center[0] + tra.measure.deltaToA for tra in dstTrapezoids])
     dstCoords_deltaToB = np.array([tra.center[0] + tra.measure.deltaToB for tra in dstTrapezoids])
@@ -535,9 +535,9 @@ def evaluateMaybeCells(coloredImage, env):
         print("    |   x\ty\t\tcalculated standard deviation => accepted")
         
         if homography_center.shape != (1,1):
-            for i in range(len(env.cell_construct)):
-                for j in range(len(env.cell_construct[i])):
-                    member = env.cell_construct[i][j]                 
+            for i in range(len(env.cellConstruct)):
+                for j in range(len(env.cellConstruct[i])):
+                    member = env.cellConstruct[i][j]                 
 
                     if isinstance(member, Maybe): 
                         maybeCells.append((i,j))
@@ -565,11 +565,11 @@ def cleanProjectedCell(env, i, j):
     neighboursToCheck = []
     neighbourCount = 0
     projectedNeighbourCount = 0
-    current = env.cell_construct[i][j]
+    current = env.cellConstruct[i][j]
 
     for (k,l) in circle:
-        if 0<=i+k<len(env.cell_construct) and 0<=j+l<len(env.cell_construct[i]):
-            neighbour = env.cell_construct[i+k][j+l]
+        if 0<=i+k<len(env.cellConstruct) and 0<=j+l<len(env.cellConstruct[i]):
+            neighbour = env.cellConstruct[i+k][j+l]
             
             if isinstance(neighbour, ProjectedTrapezoidComponent):
                 if neighbour.registered:
@@ -592,16 +592,16 @@ def cleanProjectedCell(env, i, j):
 
 
 def cleanProjectedCells(env):
-    for i in range(len(env.cell_construct)):
-        for j in range(len(env.cell_construct[i])):
+    for i in range(len(env.cellConstruct)):
+        for j in range(len(env.cellConstruct[i])):
             cleanProjectedCell(env, i, j)
 
-    for i in range(len(env.cell_construct)):
-        for j in range(len(env.cell_construct[i])):
-            tra = env.cell_construct[i][j]
+    for i in range(len(env.cellConstruct)):
+        for j in range(len(env.cellConstruct[i])):
+            tra = env.cellConstruct[i][j]
 
             if isinstance(tra, ProjectedTrapezoidComponent) and not tra.registered:
-                    env.cell_construct[i][j] = Rejected()
+                    env.cellConstruct[i][j] = Rejected()
 
     
             
