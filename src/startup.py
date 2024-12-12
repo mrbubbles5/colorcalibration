@@ -17,7 +17,7 @@ import cv2 as cv
 import numpy as np
 
 import Component as C
-import 
+import DirNav as DN 
 import TrapezoidChecker as TC
 
 from datetime import date
@@ -25,7 +25,7 @@ from random import *
 
 
 #if __name__ == "__main__":
-#    tar_dir = str(sys.arg[1])
+#    tarDir = str(sys.arg[1])
 
 class Encoder(json.JSONEncoder):
     def default(self, obj):
@@ -40,24 +40,47 @@ class Encoder(json.JSONEncoder):
 
         return super().default(obj)
 
-tar_dir = "../tests/target/"
+tarDir = "../tests/target/"
 
-res_dir = "./result/"
+resDir = "./result/"
 
 date = str(date.today())
 fformat = ".png"
 
-pictures = os.listdir(tar_dir)
+absAnnotationPath = "/home/justus/Documents/projects/BA_Informatik/annotation/"
+absResDir = "/home/justus/Documents/projects/BA_Informatik/result/" 
+tarDir = absAnnotationPath
 
-for picturename in pictures:
-    #print(res_dir + tar_dir.replace("/","--").replace("..","")+picturename+".json")
-    results = open("test.json","w")
+annotations = DN.getFileList(absAnnotationPath)
 
-    picturelist = picturename.split('.')
-    picturename = picturelist[0]
-    extension = picturelist[1]
-    print("INFO: started processing " + tar_dir + picturename + "." + extension)    
-    filename = tar_dir + picturename + '.' + extension
+#pictures = os.listdir(tarDir)
+
+#for picturename in pictures:
+#print(annotations)
+for (path, annotationName) in annotations:
+    anNSplit = annotationName.split(".")[:-1]
+    pictureAName = ".".join(anNSplit)
+    jpgPictureName = pictureAName + ".jpg"
+    picturename = os.path.join(absAnnotationPath,path,jpgPictureName)
+    resultPath = os.path.join(absResDir,path)
+    #print(resultPath)
+    
+    if not DN.fileExists(resultPath, ""): 
+        os.makedirs(resultPath)
+
+    if DN.fileExists(resultPath, jpgPictureName):
+        print(f"INFO: file already processed: {jpgPictureName}")
+        continue
+
+    #print(resDir + tarDir.replace("/","--").replace("..","")+picturename+".json")
+    results = open(os.path.join(resultPath,pictureAName + ".json"),"w")
+
+    #picturelist = picturename.split('.')
+    #picturename = picturelist[0]
+    #extension = picturelist[1]
+    filename = picturename
+    print(f"INFO: started processing {filename}")# + tarDir + picturename + "." + extension)    
+
 
     picturename = picturename.split('.')[0]
 
@@ -91,13 +114,13 @@ for picturename in pictures:
     #adaptiveThresholdImg = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,21,0)
     adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,1)
     
-    cv.imwrite("./result/bin/gray_" +picturename+fformat, grayScale)
-    cv.imwrite("./result/bin/" +picturename+fformat, adaptiveThresholdImg)
+    #cv.imwrite("./result/bin/gray_" +picturename+fformat, grayScale)
+    #cv.imwrite("./result/bin/" +picturename+fformat, adaptiveThresholdImg)
     
-    shapes = C.collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
+    shapes, componentImg = C.collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
     
     print("    > collected all relevant components")
-    cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptiveThresholdImg)
+    #cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptiveThresholdImg)
     
     approximations = {}
     chosenShapes = {} 
@@ -153,7 +176,7 @@ for picturename in pictures:
         candidate.setColorInfo(colorInfo)
         trapezoids.append(candidate)
     
-    cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
+    #cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
     
     for candidate in trapezoids:
         if not candidate.isStart and not candidate.isRegistered:
@@ -162,9 +185,9 @@ for picturename in pictures:
             env.color = (randint(0,256),randint(0,256),randint(0,256))
             env.measure = candidate.measure
             
-            TC.findNeighboursTC(originalImage, env, (len(env.cell_construct[0])-1)//2, (len(env.cell_construct)-1)//2, candidate, trapezoids)
+            TC.findNeighboursTC(originalImage, env, (len(env.cellConstruct[0])-1)//2, (len(env.cellConstruct)-1)//2, candidate, trapezoids)
             
-            if env.found_trapezoids>=4:
+            if env.foundTrapezoids>=4:
                 env.setColorThreshold()
                 env.setRegionSizeThresholds()
                 env.setMeanStandardDeviation()
@@ -186,7 +209,7 @@ for picturename in pictures:
         print("    |> Statistics")
         print("    |   Trapezoids:")
         print("    |   x\ty\tvariance\t\t\t\t\tstandard deviation")
-        for x,row in enumerate(env.cell_construct):
+        for x,row in enumerate(env.cellConstruct):
             for y,ele in enumerate(row):
                 if isinstance(ele, TC.TrapezoidComponent):
                     print(f"    |   {x}\t{y}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
@@ -205,22 +228,25 @@ for picturename in pictures:
         print("    |")
         
         TC.evaluateMaybeCells(bilateralFiltered, env)
-        TC.cleanProjectedCells(env)
+        #TC.cleanProjectedCells(env)
 
         (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD) = env.homographies
                 
         if homography_center.shape != (1,1):
             shape = inputImage.shape
-            for i in range(len(env.cell_construct)):
-                for j in range(len(env.cell_construct[i])):
-                    member = env.cell_construct[i][j]
+            for i in range(len(env.cellConstruct)):
+                for j in range(len(env.cellConstruct[i])):
+                    member = env.cellConstruct[i][j]
                     
                     
                     if isinstance(member,TC.ProjectedTrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
-                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
-                        cv.drawContours(originalImage, [member.pixels], -1, (100,100,100), 1)
+                        #cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
+                        #cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
+                        if member.isMean:
+                            cv.drawContours(originalImage, [member.pixels], -1, (200,200,200), 1)
+                        else:
+                            cv.drawContours(originalImage, [member.pixels], -1, (100,100,100), 1)
                     elif isinstance(member,TC.TrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
@@ -291,8 +317,10 @@ for picturename in pictures:
         print("    |-----")
     stop = time.time()
     
-    cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
+    #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
+    cv.imwrite(os.path.join(resultPath,jpgPictureName), originalImage)
+    cv.imwrite(os.path.join(resultPath,"component_filtering_" + jpgPictureName), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
-    print("    > processed " + tar_dir + picturename + '.' + extension)
+    print(f"    > processed {os.path.join(picturename)}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
     

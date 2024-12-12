@@ -119,11 +119,13 @@ class TrapezoidComponent:
 class ProjectedTrapezoidComponent(TrapezoidComponent):    
     registered = bool
     isVisited = bool
-
+    isMean = bool
+    
     def __init__(self, pixels, contour, corners):
         super().__init__(pixels, contour, corners)
         self.registered = False
         self.isVisited = False
+        self.isMean = False
 
 class Empty:
     pass                   
@@ -485,7 +487,7 @@ def evaluateMaybeCell(coloredImage, env, corners, x, y):
     
     if np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation):
         print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Mean")
-        
+        tra.isMean = True 
         return True, tra
     elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
         mean = tra.colorInfo.mean
