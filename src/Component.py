@@ -31,14 +31,13 @@ class Counter:
     i = 0
     
 
-def collectComponents(labeledBinImage, amountLabels, stats, minWeight):    
+def collectComponents(labeledBinImage, componentImage, amountLabels, stats, minWeight):    
     componentList = {}
     componentPixelList = {}
     imgShape = labeledBinImage.shape
     
     for label in range(1, amountLabels):
-        #if stats[label][4]>minWeight:
-        if stats[label][4]>10:
+        if stats[label][4]>minWeight:
             componentPixelList[label] = (Counter(),np.zeros((stats[label][4],2)).astype(int))
     
     for x in range(imgShape[1]):
@@ -48,6 +47,9 @@ def collectComponents(labeledBinImage, amountLabels, stats, minWeight):
                 (counter,pixelList) = componentPixelList[label]
                 pixelList[counter.i] = [x,y]
                 counter.i += 1
+                componentImage[y][x] = (255,0,0)
+            else:
+                componentImage[y][x] = (0,255,0)
     
     for label in componentPixelList:
         componentList[label] = Component(label,componentPixelList[label][1])
@@ -55,7 +57,7 @@ def collectComponents(labeledBinImage, amountLabels, stats, minWeight):
     return componentList
 
 
-def filterShapesByCircularity(ratio:float, shapes:dict):
+def filterShapesByCircularity(componentImg, ratio:float, shapes:dict):
     toRemove = []
 
     for s in shapes:
@@ -64,7 +66,11 @@ def filterShapesByCircularity(ratio:float, shapes:dict):
             toRemove.append(s)
 
     for s in toRemove:
-        shapes.pop(s)
+        shape = shapes.pop(s)
+
+        for (x,y) in shape.component.pixels:
+            componentImg[y][x] = (0,0,255)
+
         
    
 def contourIsHole(img, point):
@@ -130,6 +136,8 @@ def updateImageWithComponents(img,imgShape,shapes) -> Image:
 
 
 def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
+    componentImage = np.zeros((img.shape[0],img.shape[1],3))
+
     print("    > collecting contours")
     contours, hierarchy = cv.findContours(img, cv.RETR_CCOMP, cv.CHAIN_APPROX_NONE)
 
@@ -141,11 +149,11 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
     areas, counts = np.unique(stats[:,4], return_counts=True)
 
     print("    > Component size distribution")
-    print(f"     Areas     =\t {areas}")
-    print(f"     Counts    =\t {counts}")
+    #print(f"     Areas     =\t {areas}")
+    #print(f"     Counts    =\t {counts}")
 
     minWeightIndex = np.argmax(counts)
-    minWeight = areas[minWeightIndex]
+    minWeight = areas[minWeightIndex] if areas[minWeightIndex]>10 else 10
 
     print(f"     Peak Size =\t {minWeight}")
     #plt.plot(areas,counts,'o')
@@ -155,14 +163,14 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
     contours = collectOuterContours(labeledBinImage, contours, hierarchy)
     
     print("    > collecting components")
-    components = collectComponents(labeledBinImage, amountLabels, stats, minWeight)
+    components = collectComponents(labeledBinImage, componentImage, amountLabels, stats, minWeight)
     
     print("    > match contours and shapes")
     shapes = generateShapes(components, contours, amountLabels)
    
     print("    > filtering by inner area to perimeter ratio")
-    filterShapesByCircularity(areaPerimeterRatio, shapes)
+    filterShapesByCircularity(componentImage, areaPerimeterRatio, shapes)
         
-    return shapes
+    return shapes, componentImg
     
 
