@@ -26,8 +26,8 @@ class ColorInf:
             
         weights = amount.reshape(-1,1)    
         
-        self.mean = np.sum(uColors*weights, axis=0)/ np.sum(weights)
-        self.var = np.sum(weights*((uColors - self.mean)**2),axis=0)/np.sum(weights)
+        self.mean = np.sum(colors, axis=0)/len(colors)
+        self.var = np.sum((colors - self.mean)**2,axis=0)/len(colors)
         self.stdDeviation = self.var**(1/2)
         self.median = np.median(colors, axis=0)
         self.max = np.max(colors, axis=0)
@@ -151,6 +151,11 @@ class Environment:
     minStandardDeviation = float
     homographies = tuple
 
+    deltaLeft = int
+    deltaRight = int
+    deltaUp = int
+    deltaDown = int
+
     def __init__(self):
         self.cellConstruct = [[Empty() for j in range(0,11)] for i in range(0,11)]
         self.foundTrapezoids = 0
@@ -163,6 +168,25 @@ class Environment:
         self.maxStandardDeviation = 0.
         self.minStandardDeviation = 0.
         self.homographies = (np.zeros((1,1)))
+        
+        self.startPoint = (5,5)
+        self.deltaLeft = 0
+        self.deltaRight = 0
+        self.deltaUp = 0
+        self.deltaDown = 0
+
+        self.boundingBox = None
+
+    
+    def setBoundingBox(self):
+        pixels = np.zeros((0,2))
+        for row in self.cellConstruct:
+            for ele in row:
+                if isinstance(ele, TrapezoidComponent):
+                    pixels = np.vstack((pixels, ele.pixels)) 
+
+        rect = cv.minAreaRect(pixels.reshape((-1,1,2)).astype(np.int32))
+        self.boundingBox = np.int0(cv.boxPoints(rect))
 
 
     def addElement(self,i,j,ele):
@@ -290,7 +314,11 @@ class Environment:
         
         return output
         
-    
+   
+    def truncateCellConstruct(self):
+        self.cellConstruct = np.array(self.cellConstruct)[self.startPoint[1] - self.deltaUp: self.startPoint[0] + self.deltaDown + 1, self.startPoint[0]-self.deltaLeft:self.startPoint[0]+self.deltaRight + 1]    
+
+
 def setNewMaybeNeighbours(env, maybeCells, i,j):
     circle = [
     (0,-1),(1,0),(0,1),(-1,0)    
@@ -363,14 +391,25 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
         if isinstance(tra, TrapezoidComponent):            
             projections = [
                 [ 0,-1, tra.center + tra.measure.deltaToA + tra.measure.deltaToB],
-                [ 1, 0, tra.center + tra.measure.deltaToB + tra.measure.deltaToC],
+                [ 1, 0, tra.center + tra.measure.deltaToD + tra.measure.deltaToA],
                 [ 0, 1, tra.center + tra.measure.deltaToC + tra.measure.deltaToD],
-                [-1, 0, tra.center + tra.measure.deltaToD + tra.measure.deltaToA]
+                [-1, 0, tra.center + tra.measure.deltaToB + tra.measure.deltaToC]
             ]
-            
+
+            hChange = env.startPoint[1] - y
+            vChange = env.startPoint[0] - x
+
+            if hChange > 0:
+                env.deltaLeft = env.deltaLeft if hChange <= env.deltaLeft else hChange
+            elif  hChange < 0: 
+                env.deltaRight = env.deltaRight if -hChange <= env.deltaRight else -hChange
+            if vChange > 0:
+                env.deltaUp = env.deltaUp if vChange <= env.deltaUp else vChange
+            elif  vChange < 0: 
+                env.deltaDown = env.deltaDown if -vChange <= env.deltaDown else -vChange
+
             for p in projections:
                     [i,j,projection] = p   
-
                     if not (0<=x+i<len(env.cellConstruct) and 0<=y+j<len(env.cellConstruct[0])):
                         #print("    > WARNING: tried to access out of bound cells")
                         return
@@ -380,7 +419,7 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                     for k,neighbour in enumerate(neighbours):
                         if not (neighbour.isRegistered or neighbour.isStart):
                             if includesPoint(neighbour, projection[0]):
-                                if 0.9<tra.area/neighbour.area<1.1:    
+                                if 0.8<tra.area/neighbour.area<1.2:    
                                     cv.drawContours(img,np.array([[projection,tra.center]]),-1,env.color,1)
                                     findNeighboursTC(img,env, x+i, y+j, neighbour, neighbours)
                                     break
@@ -462,12 +501,6 @@ def findHomography(env):
     else:
         print("    |> Homography failed: Not enough colinear points")
         return (np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]))
-
-
-def nLEQ(firstColor, secondColor, n):
-    leq = firstColor <= secondColor
-    count = sum(leq)
-    return count >= n
     
 
 def evaluateMaybeCell(coloredImage, env, corners, x, y):
@@ -489,16 +522,16 @@ def evaluateMaybeCell(coloredImage, env, corners, x, y):
         print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Mean")
         tra.isMean = True 
         return True, tra
-    elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
-        mean = tra.colorInfo.mean
-        stdDeviation = tra.colorInfo.stdDeviation
-        deviation = np.abs(colors-mean)
-        inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
-        inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
-        tra.pixels = inRange
-        
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Partial")
-        
+    elif np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation + (255*0.05)):
+    #elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): 
+    #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
+        #mean = tra.colorInfo.mean
+        #stdDeviation = tra.colorInfo.stdDeviation
+        #deviation = np.abs(colors-mean)
+        #inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
+        #inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
+        #tra.pixels = inRange
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Partial") 
         return True, tra    
         
     print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{False}")
