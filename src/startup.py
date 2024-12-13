@@ -68,7 +68,7 @@ for (path, annotationName) in annotations:
     if not DN.fileExists(resultPath, ""): 
         os.makedirs(resultPath)
 
-    if DN.fileExists(resultPath, jpgPictureName):
+    if DN.fileExists(resultPath, pictureAName + ".png"):
         print(f"INFO: file already processed: {jpgPictureName}")
         continue
 
@@ -162,7 +162,7 @@ for (path, annotationName) in annotations:
     sets = []
     process = 0
     number_trapezoids = len(trapezoids)
-    chosenShapes, filteredImage = C.fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), chosenShapes)
+    chosenShapes, filteredImage = C.fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), componentImg, chosenShapes)
     
     for s in chosenShapes:
         shape = chosenShapes[s]
@@ -201,18 +201,23 @@ for (path, annotationName) in annotations:
 
 
     for env in sets:
+        env.truncateCellConstruct()
+        
+        print(str(env.cellConstruct))
+
         print(f"    |> Environment {env}")
         print("    |-----")
         
         print(env.to_string())
-        
+        print("    |> Environment bounding box")
+        print(f"    |   {env.boundingBox}") 
         print("    |> Statistics")
         print("    |   Trapezoids:")
-        print("    |   x\ty\tvariance\t\t\t\t\tstandard deviation")
+        print("    |   x\ty\tmean\t\t\t\t\tvariance\t\t\t\t\tstandard deviation")
         for x,row in enumerate(env.cellConstruct):
             for y,ele in enumerate(row):
                 if isinstance(ele, TC.TrapezoidComponent):
-                    print(f"    |   {x}\t{y}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+                    print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
         
         print("    |")
         print("    |   Mean standard deviation")
@@ -228,6 +233,8 @@ for (path, annotationName) in annotations:
         print("    |")
         
         TC.evaluateMaybeCells(bilateralFiltered, env)
+        env.setBoundingBox()
+        cv.drawContours(originalImage, [env.boundingBox], -1, (0,0,255), 1)
         #TC.cleanProjectedCells(env)
 
         (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD) = env.homographies
@@ -244,9 +251,9 @@ for (path, annotationName) in annotations:
                         #cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
                         #cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
                         if member.isMean:
-                            cv.drawContours(originalImage, [member.pixels], -1, (200,200,200), 1)
+                            cv.drawContours(originalImage, [member.contour], -1, (200,200,200), 1)
                         else:
-                            cv.drawContours(originalImage, [member.pixels], -1, (100,100,100), 1)
+                            cv.drawContours(originalImage, [member.contour], -1, (100,100,100), 1)
                     elif isinstance(member,TC.TrapezoidComponent):    
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
@@ -256,6 +263,8 @@ for (path, annotationName) in annotations:
                             cv.drawContours(originalImage, [member.contour], -1, (0,255,0), 1)
                         else:
                             cv.drawContours(originalImage, [member.contour], -1, env.color, 1)
+                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToA]), -1, (255,255,255), 1)
+                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToD]), -1, (0,0,0), 1)
                     elif isinstance(member, TC.Maybe):                            
                         newCenter = np.matmul(homography_center,np.array([i,j,1]))
                         newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
@@ -318,8 +327,8 @@ for (path, annotationName) in annotations:
     stop = time.time()
     
     #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
-    cv.imwrite(os.path.join(resultPath,jpgPictureName), originalImage)
-    cv.imwrite(os.path.join(resultPath,"component_filtering_" + jpgPictureName), componentImg)
+    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
     print(f"    > processed {os.path.join(picturename)}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
