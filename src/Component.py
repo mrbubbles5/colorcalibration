@@ -47,9 +47,9 @@ def collectComponents(labeledBinImage, componentImg, amountLabels, stats, minWei
                 (counter,pixelList) = componentPixelList[label]
                 pixelList[counter.i] = [x,y]
                 counter.i += 1
-                componentImg[y][x] = (255,0,0)
-            elif label!=0:
-                componentImg[y][x] = (0,255,0)
+#                componentImg[y][x] = (255,0,0)
+#            elif label!=0:
+#                componentImg[y][x] = (0,255,0)
     
     for label in componentPixelList:
         componentList[label] = Component(label,componentPixelList[label][1])

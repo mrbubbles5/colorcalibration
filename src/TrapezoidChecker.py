@@ -269,7 +269,12 @@ class Environment:
         ])
         
         self.minStandardDeviation = np.min(trapezoids,axis=0)
-        
+
+
+    def getAllTrapezoids(self):
+        x = np.array(self.cellConstruct).reshape((-1))
+        return [tra.corners.reshape((-1,2)) for tra in x if isinstance(tra,TrapezoidComponent)]
+
             
     def to_string(self):
         output = "    |> Structure\n"
@@ -317,6 +322,41 @@ class Environment:
    
     def truncateCellConstruct(self):
         self.cellConstruct = np.array(self.cellConstruct)[self.startPoint[1] - self.deltaUp: self.startPoint[0] + self.deltaDown + 1, self.startPoint[0]-self.deltaLeft:self.startPoint[0]+self.deltaRight + 1]    
+
+
+    def evaluateMaybeCells(self,coloredImage):
+            self.setHomographies(findHomography(self))
+            
+            if self.homographies!=None: 
+                homography_center, _, _, _, _ = self.homographies
+                maybeCells = []
+                shape = coloredImage.shape
+                
+                print("    |> Evaluated maybe cells")
+                print("    |   x\ty\t\tcalculated standard deviation => accepted")
+                
+                if homography_center.shape != (1,1):
+                    for i in range(len(self.cellConstruct)):
+                        for j in range(len(self.cellConstruct[i])):
+                            member = self.cellConstruct[i][j]                 
+        
+                            if isinstance(member, Maybe): 
+                                maybeCells.append((i,j))
+                
+                    while len(maybeCells)>0:
+                        (i,j) = maybeCells.pop(0)                        
+                        corners = getCornerProjections(self, i, j, shape)
+                
+                        if isinstance(corners, np.ndarray):                           
+                            isAccepted, maybeTra = evaluateMaybeCell(coloredImage, self, corners, i, j)
+                            
+                            if isAccepted:
+                                setNewMaybeNeighbours(self, maybeCells,i,j)
+            
+                            self.addElement(i,j,maybeTra)
+                            
+                        else:
+                            self.addElement(i,j,Rejected())
 
 
 def setNewMaybeNeighbours(env, maybeCells, i,j):
@@ -500,7 +540,7 @@ def findHomography(env):
         return (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD)
     else:
         print("    |> Homography failed: Not enough colinear points")
-        return (np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]), np.array([[-1]]))
+        return None
     
 
 def evaluateMaybeCell(coloredImage, env, corners, x, y):
@@ -559,38 +599,7 @@ def getCornerProjections(env,i,j,shape):
     return corners
 
     
-def evaluateMaybeCells(coloredImage, env):
-        env.setHomographies(findHomography(env))
-        
-        homography_center, _, _, _, _ = env.homographies
-        maybeCells = []
-        shape = coloredImage.shape
-        
-        print("    |> Evaluate maybe cells")
-        print("    |   x\ty\t\tcalculated standard deviation => accepted")
-        
-        if homography_center.shape != (1,1):
-            for i in range(len(env.cellConstruct)):
-                for j in range(len(env.cellConstruct[i])):
-                    member = env.cellConstruct[i][j]                 
 
-                    if isinstance(member, Maybe): 
-                        maybeCells.append((i,j))
-        
-            while len(maybeCells)>0:
-                (i,j) = maybeCells.pop(0)                        
-                corners = getCornerProjections(env, i, j, shape)
-        
-                if isinstance(corners, np.ndarray):                           
-                    isAccepted, maybeTra = evaluateMaybeCell(coloredImage, env, corners, i, j)
-                    
-                    if isAccepted:
-                        setNewMaybeNeighbours(env, maybeCells,i,j)
-    
-                    env.addElement(i,j,maybeTra)
-                    
-                else:
-                    env.addElement(i,j,Rejected())
                 
         
 def cleanProjectedCell(env, i, j):

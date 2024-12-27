@@ -27,6 +27,36 @@ from random import *
 #if __name__ == "__main__":
 #    tarDir = str(sys.arg[1])
 
+
+class Result:
+    correspondingBB = list[int]
+    resultBB = list[int]
+    rInnerBoxes = list[int]
+    rAmountInnerBoxes = int
+    intersectionArea = float
+    unionArea = float
+    intersectionOverUnion = float
+    
+    
+    def __init__(self, correspondingBB, resultBB, intersectionArea, unionArea, innerBoxes):
+        self.correspondingBB = correspondingBB
+        self.resultBB = resultBB
+        self.intersectionArea = intersectionArea
+        self.unionArea = unionArea
+        self.intersectionOverUnion = self.intersectionArea/self.unionArea
+        self.rInnerBoxes = innerBoxes
+        self.AmountInnterBoxes = len(innerBoxes)
+
+
+class ReturnType:
+    amountBoundingBoxes = int
+    results = list[float]
+
+    def __init__(self, amountBoundingBoxes):
+        self.amountBoundingBoxes = amountBoundingBoxes
+        self.results = []
+    
+
 class Encoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, np.int64):
@@ -35,7 +65,7 @@ class Encoder(json.JSONEncoder):
             return obj.tolist()
         if isinstance(obj, (TC.Rejected, TC.Maybe, TC.Empty)):
             return {}
-        if isinstance(obj, (TC.Environment, TC.TrapezoidComponent, TC.ProjectedTrapezoidComponent, TC.ColorInf, TC.Measure)):
+        if isinstance(obj, (TC.Environment, TC.TrapezoidComponent, TC.ProjectedTrapezoidComponent, TC.ColorInf, TC.Measure, ReturnType, Result)):
             return obj.__dict__
 
         return super().default(obj)
@@ -68,9 +98,19 @@ for (path, annotationName) in annotations:
     if not DN.fileExists(resultPath, ""): 
         os.makedirs(resultPath)
 
-    if DN.fileExists(resultPath, pictureAName + ".png"):
+    if DN.fileExists(resultPath, pictureAName + ".json"):
         print(f"INFO: file already processed: {jpgPictureName}")
         continue
+
+    if DN.fileExists(absAnnotationPath, os.path.join(path,pictureAName + ".json")):
+        jsonFile = open(os.path.join(absAnnotationPath, path,pictureAName + ".json"), 'r')
+        data = json.load(jsonFile)
+        shapes = data.get("shapes",[])
+        boundingBoxes = np.array([[[int(x),int(y)] for x,y in shape.get("points",[])] for shape in shapes])
+    else:
+        boundingBoxes = []
+
+    rt = ReturnType(len(boundingBoxes))
 
     #print(resDir + tarDir.replace("/","--").replace("..","")+picturename+".json")
     results = open(os.path.join(resultPath,pictureAName + ".json"),"w")
@@ -125,6 +165,7 @@ for (path, annotationName) in annotations:
     approximations = {}
     chosenShapes = {} 
     trapezoids = []
+    boxResults = []
     
     print(f"    > found {len(shapes)} contours")
 
@@ -163,7 +204,7 @@ for (path, annotationName) in annotations:
     process = 0
     number_trapezoids = len(trapezoids)
     chosenShapes, filteredImage = C.fillHoles(np.zeros(adaptiveThresholdImg.shape, dtype=np.uint8), componentImg, chosenShapes)
-    
+
     for s in chosenShapes:
         shape = chosenShapes[s]
         perimeter = len(shape.contour)
@@ -193,143 +234,186 @@ for (path, annotationName) in annotations:
                 env.setMeanStandardDeviation()
                 env.setMaxStandardDeviation()
                 env.setMinStandardDeviation()
-                sets.append(env)
+                env.truncateCellConstruct()
+                print(f"    |> Environment {env}")
+                print("    |-----")
 
-    jsonEnvs = json.dumps(sets, cls=Encoder, indent=4) 
-    results.write(jsonEnvs)
-    results.close()
+                env.evaluateMaybeCells(bilateralFiltered)
+                env.setBoundingBox()
+
+                print("    |> Environment bounding box")
+                boundingBox = str(env.boundingBox).replace('\n','')
+                print(f"    |   {boundingBox}") 
+                print("    |> Statistics")
+                print("    |   Trapezoids:")
+                print("    |   x\ty\tmean\t\t\t\t\tvariance\t\t\t\t\tstandard deviation")
+                for x,row in enumerate(env.cellConstruct):
+                    for y,ele in enumerate(row):
+                        if isinstance(ele, TC.TrapezoidComponent):
+                            print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+                
+                print("    |")
+                print("    |   Mean standard deviation")
+                print(f"    |   {env.meanStandardDeviation}")
+                print("    |")
+                print("    |")
+                print("    |   Max standard deviation")
+                print(f"    |   {env.maxStandardDeviation}")
+                print("    |")
+                print("    |")
+                print("    |   Min standard deviation")
+                print(f"    |   {env.minStandardDeviation}")
+                print("    |")
+                print("    |-----")
+
+                if env.homographies!=None:
+                    sets.append(env)
+
 
 
     for env in sets:
-        env.truncateCellConstruct()
-        
-        print(str(env.cellConstruct))
+#        print(f"    |> Environment {env}")
+#        print("    |-----")
+#        print("    |> Environment bounding box")
+#        print(f"    |   {env.boundingBox}") 
+#        print("    |> Statistics")
+#        print("    |   Trapezoids:")
+#        print("    |   x\ty\tmean\t\t\t\t\tvariance\t\t\t\t\tstandard deviation")
+#        for x,row in enumerate(env.cellConstruct):
+#            for y,ele in enumerate(row):
+#                if isinstance(ele, TC.TrapezoidComponent):
+#                    print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+#        
+#        print("    |")
+#        print("    |   Mean standard deviation")
+#        print(f"    |   {env.meanStandardDeviation}")
+#        print("    |")
+#        print("    |")
+#        print("    |   Max standard deviation")
+#        print(f"    |   {env.maxStandardDeviation}")
+#        print("    |")
+#        print("    |")
+#        print("    |   Min standard deviation")
+#        print(f"    |   {env.minStandardDeviation}")
+#        print("    |")
+#        
+#
+#        cv.drawContours(originalImage, [env.boundingBox], -1, (0,0,255), 1)
 
-        print(f"    |> Environment {env}")
-        print("    |-----")
-        
-        print(env.to_string())
-        print("    |> Environment bounding box")
-        print(f"    |   {env.boundingBox}") 
-        print("    |> Statistics")
-        print("    |   Trapezoids:")
-        print("    |   x\ty\tmean\t\t\t\t\tvariance\t\t\t\t\tstandard deviation")
-        for x,row in enumerate(env.cellConstruct):
-            for y,ele in enumerate(row):
-                if isinstance(ele, TC.TrapezoidComponent):
-                    print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
-        
-        print("    |")
-        print("    |   Mean standard deviation")
-        print(f"    |   {env.meanStandardDeviation}")
-        print("    |")
-        print("    |")
-        print("    |   Max standard deviation")
-        print(f"    |   {env.maxStandardDeviation}")
-        print("    |")
-        print("    |")
-        print("    |   Min standard deviation")
-        print(f"    |   {env.minStandardDeviation}")
-        print("    |")
-        
-        TC.evaluateMaybeCells(bilateralFiltered, env)
-        env.setBoundingBox()
-        cv.drawContours(originalImage, [env.boundingBox], -1, (0,0,255), 1)
-        #TC.cleanProjectedCells(env)
-
-        (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD) = env.homographies
+#        (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD) = env.homographies
                 
-        if homography_center.shape != (1,1):
-            shape = inputImage.shape
-            for i in range(len(env.cellConstruct)):
-                for j in range(len(env.cellConstruct[i])):
-                    member = env.cellConstruct[i][j]
-                    
-                    
-                    if isinstance(member,TC.ProjectedTrapezoidComponent):    
-                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        #cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
-                        #cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
-                        if member.isMean:
-                            cv.drawContours(originalImage, [member.contour], -1, (200,200,200), 1)
-                        else:
-                            cv.drawContours(originalImage, [member.contour], -1, (100,100,100), 1)
-                    elif isinstance(member,TC.TrapezoidComponent):    
-                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
-                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
-                        
-                        if member.isStart:
-                            cv.drawContours(originalImage, [member.contour], -1, (0,255,0), 1)
-                        else:
-                            cv.drawContours(originalImage, [member.contour], -1, env.color, 1)
-                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToA]), -1, (255,255,255), 1)
-                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToD]), -1, (0,0,0), 1)
-                    elif isinstance(member, TC.Maybe):                            
-                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
-                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
-                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
-                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
-                        corners = np.array([
-                            newA[:2]/newA[2],
-                            newB[:2]/newB[2],
-                            newC[:2]/newC[2],
-                            newD[:2]/newD[2]
-                        ]).reshape((4,2)).astype(np.int64)
-                        
-                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
-                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
-                            continue
+#        if homography_center.shape != (1,1):
+#            shape = inputImage.shape
+#            for i in range(len(env.cellConstruct)):
+#                for j in range(len(env.cellConstruct[i])):
+#                    member = env.cellConstruct[i][j]
+#                    
+#                    
+#                    if isinstance(member,TC.ProjectedTrapezoidComponent):    
+#                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+#                        #cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
+#                        #cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
+#                        if member.isMean:
+#                            cv.drawContours(originalImage, [member.corners], -1, (200,200,200), 1)
+#                        else:
+#                            cv.drawContours(originalImage, [member.corners], -1, (100,100,100), 1)
+#                    elif isinstance(member,TC.TrapezoidComponent):    
+#                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+#                        cv.drawContours(originalImage, np.array([member.center]), -1, (255,255,255), 1)
+#                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,0), 1)
+#                        
+#                        if member.isStart:
+#                            cv.drawContours(originalImage, [member.contour], -1, (0,255,0), 1)
+#                        else:
+#                            cv.drawContours(originalImage, [member.contour], -1, env.color, 1)
+#                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToA]), -1, (255,255,255), 1)
+#                        cv.drawContours(originalImage, np.array([member.center+member.measure.deltaToD]), -1, (0,0,0), 1)
+#                    elif isinstance(member, TC.Maybe):                            
+#                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+#                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+#                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+#                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+#                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+#                        corners = np.array([
+#                            newA[:2]/newA[2],
+#                            newB[:2]/newB[2],
+#                            newC[:2]/newC[2],
+#                            newD[:2]/newD[2]
+#                        ]).reshape((4,2)).astype(np.int64)
+#                        
+#                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+#                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+#                            continue
+#
+#                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,255), 1)
+#                        cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
+#                    elif isinstance(member, TC.Rejected):
+#                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+#                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+#                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+#                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+#                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+#                        corners = np.array([
+#                            newA[:2]/newA[2],
+#                            newB[:2]/newB[2],
+#                            newC[:2]/newC[2],
+#                            newD[:2]/newD[2]
+#                        ]).reshape((4,2)).astype(np.int64)
+#                        
+#                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+#                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+#                            continue
+#
+#                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
+#                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
+#                    else:
+#                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
+#                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+#                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+#                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+#                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+#                        corners = np.array([
+#                            newA[:2]/newA[2],
+#                            newB[:2]/newB[2],
+#                            newC[:2]/newC[2],
+#                            newD[:2]/newD[2]
+#                        ]).reshape((4,2)).astype(np.int64)
+#                        
+#                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
+#                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
+#                            continue
+#
+#                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
+#                        cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)                        
+#                        
+#        print("    |-----")
+        
+        for box in boundingBoxes:
+            ret, intersectionPoints = cv.intersectConvexConvex(box, env.boundingBox)
+            if ret > 0:
+                intersectionArea = cv.contourArea(intersectionPoints)
+                boundingBoxArea = cv.contourArea(box)
+                envBBoxArea = cv.contourArea(env.boundingBox)
+                unionArea = boundingBoxArea + envBBoxArea - intersectionArea
 
-                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (0,0,255), 1)
-                        cv.drawContours(originalImage, [corners], -1, (0,0,255), 1)
-                    elif isinstance(member, TC.Rejected):
-                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
-                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
-                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
-                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
-                        corners = np.array([
-                            newA[:2]/newA[2],
-                            newB[:2]/newB[2],
-                            newC[:2]/newC[2],
-                            newD[:2]/newD[2]
-                        ]).reshape((4,2)).astype(np.int64)
-                        
-                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
-                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
-                            continue
-
-                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
-                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
-                    else:
-                        newCenter = np.matmul(homography_center,np.array([i,j,1]))
-                        newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
-                        newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
-                        newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
-                        newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
-                        corners = np.array([
-                            newA[:2]/newA[2],
-                            newB[:2]/newB[2],
-                            newC[:2]/newC[2],
-                            newD[:2]/newD[2]
-                        ]).reshape((4,2)).astype(np.int64)
-                        
-                        if not np.all((corners[:, 1] >= 0) & (corners[:, 1] < inputImage.shape[0]) &
-                                      (corners[:, 0] >= 0) & (corners[:, 0] < inputImage.shape[1])):
-                            continue
-
-                        cv.drawContours(originalImage, np.array([[(newCenter[:2]/newCenter[2]).astype(np.int64)]]), -1, (255,0,0), 1)
-                        cv.drawContours(originalImage, [corners], -1, (255,0,0), 1)                        
-                        
-        print("    |-----")
+                #boxResults.append((box, env.boundingBox, intersectionArea/unionArea))
+                boxResults.append(Result(box, env.boundingBox, intersectionArea, unionArea, env.getAllTrapezoids()))
+                
+                break
+        else:
+                boxResults.append(Result([],env.boundingBox,0,-1, env.getAllTrapezoids()))
+         
+    rt.results = boxResults
+    jsonEnvs = json.dumps(rt, cls=Encoder, indent=4) 
+    results.write(jsonEnvs)
+    results.close()
     stop = time.time()
-    
+      
+
     #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
-    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
-    cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
+    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    #cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
-    print(f"    > processed {os.path.join(picturename)}")# + tarDir + picturename + '.jpg')
+    print(f"    > processed {os.path.join(tarDir,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
     
