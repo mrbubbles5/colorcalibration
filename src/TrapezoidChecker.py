@@ -12,15 +12,16 @@ PointsList = list[Point]
 class ColorInf:
     colors = {}
     mean = list[float]
+    meanHVS = list[float]
     media = list[float]
     max = list[int]
     min = list[int]
     var = list[float]
     stdDeviation = list[float]
     
-    def __init__(self, colors: np.ndarray):
+    def __init__(self, colors: np.ndarray, colorsHSV: np.ndarray):
         uColors, amount = np.unique(colors,axis=0, return_counts=True)
-        
+
         for i in range(len(uColors)):
             self.colors[i] = (uColors[i], amount[i])
             
@@ -31,9 +32,12 @@ class ColorInf:
         self.stdDeviation = self.var**(1/2)
         self.median = np.median(colors, axis=0)
         self.max = np.max(colors, axis=0)
-        self.min = np.min(colors, axis=0)
-            
-        
+        self.min = np.min(colors, axis=0)    
+        self.meanHSV = np.sum(colorsHSV, axis=0)/len(colorsHSV)
+        self.varHSV = np.sum((colorsHSV - self.meanHSV)**2,axis=0)/len(colorsHSV)
+        self.stdDeviationHSV = self.varHSV**(1/2)
+
+
 class Measure:
     deltaToA = Point
     deltaToB = Point
@@ -167,6 +171,7 @@ class Environment:
         self.meanStandardDeviation = 0.
         self.maxStandardDeviation = 0.
         self.minStandardDeviation = 0.
+        self.meanStandardDeviationHSV = 0.
         self.homographies = (np.zeros((1,1)))
         
         self.startPoint = (5,5)
@@ -174,6 +179,7 @@ class Environment:
         self.deltaRight = 0
         self.deltaUp = 0
         self.deltaDown = 0
+        self.gap = None
 
         self.boundingBox = None
 
@@ -225,6 +231,34 @@ class Environment:
         self.measure.colorNormThreshold = np.max(colorThresholds)
     
 
+    def setGap(self):
+        amountGapsR = 0
+        amountGapsD = 0
+        gapSumR = 0
+        gapSumD = 0
+
+        for i in range(len(self.cellConstruct)-1):
+            for j in range(len(self.cellConstruct[i])-1):
+                current = self.cellConstruct[i][j]
+                neighbourR = self.cellConstruct[i][j+1]
+                neighbourD = self.cellConstruct[i+1][j]
+                
+                if isinstance(current, TrapezoidComponent):
+                    if isinstance(neighbourR, TrapezoidComponent):
+                        gapSumR += current.center + current.measure.deltaToA - neighbourR.center + neighbourR.measure.deltaToD
+                        amountGapsR += 1
+                    if isinstance(neighbourD, TrapezoidComponent):
+                        gapSumD += current.center + current.measure.deltaToB - neighbourD.center + neighbourD.measure.deltaToA
+                        amountGapsD += 1
+
+        amountGapsR = amountGapsR if amountGapsR != 0 else 1
+        amountGapsD = amountGapsD if amountGapsD != 0 else 1
+        
+        self.gap = np.array([
+            math.sqrt(np.sum((gapSumD/amountGapsD)**2)),
+            math.sqrt(np.sum((gapSumR/amountGapsR)**2))])
+
+
     def setHomographies(self, homographies):
         self.homographies = homographies
 
@@ -250,6 +284,16 @@ class Environment:
         
         self.meanStandardDeviation = np.mean(trapezoids,axis=0)
         
+
+    def setMeanStandardDeviationHSV(self):
+        trapezoids = np.array([el.colorInfo.stdDeviationHSV
+            for row in self.cellConstruct
+                for el in row
+                    if isinstance(el, TrapezoidComponent)
+        ])
+        
+        self.meanStandardDeviationHSV = np.mean(trapezoids,axis=0)
+
     
     def setMaxStandardDeviation(self):
         trapezoids = np.array([el.colorInfo.stdDeviation
@@ -276,7 +320,7 @@ class Environment:
         return [tra.corners.reshape((-1,2)) for tra in x if isinstance(tra,TrapezoidComponent)]
 
             
-    def to_string(self):
+    def toStr(self):
         output = "    |> Structure\n"
         color = (0,0,0)
         for j in range(0,len(self.cellConstruct[0])):
@@ -321,14 +365,15 @@ class Environment:
         
    
     def truncateCellConstruct(self):
-        self.cellConstruct = np.array(self.cellConstruct)[self.startPoint[1] - self.deltaUp: self.startPoint[0] + self.deltaDown + 1, self.startPoint[0]-self.deltaLeft:self.startPoint[0]+self.deltaRight + 1]    
+        self.cellConstruct = np.array(self.cellConstruct)[self.startPoint[1] - self.deltaUp: self.startPoint[1] + self.deltaDown + 1, self.startPoint[0]-self.deltaLeft:self.startPoint[0]+self.deltaRight + 1]    
 
 
-    def evaluateMaybeCells(self,coloredImage):
-            self.setHomographies(findHomography(self))
+    def evaluateMaybeCells(self,coloredImage, hsvImage):
+            self.setHomographies(findHomographyAlt(self))
             
-            if self.homographies!=None: 
-                homography_center, _, _, _, _ = self.homographies
+            if isinstance(self.homographies, np.ndarray): 
+#                homography_center, _, _, _, _ = self.homographies
+                homography_center = self.homographies
                 maybeCells = []
                 shape = coloredImage.shape
                 
@@ -348,7 +393,7 @@ class Environment:
                         corners = getCornerProjections(self, i, j, shape)
                 
                         if isinstance(corners, np.ndarray):                           
-                            isAccepted, maybeTra = evaluateMaybeCell(coloredImage, self, corners, i, j)
+                            isAccepted, maybeTra = evaluateMaybeCell(coloredImage, hsvImage, self, corners, i, j)
                             
                             if isAccepted:
                                 setNewMaybeNeighbours(self, maybeCells,i,j)
@@ -460,7 +505,7 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                         if not (neighbour.isRegistered or neighbour.isStart):
                             if includesPoint(neighbour, projection[0]):
                                 if 0.8<tra.area/neighbour.area<1.2:    
-                                    cv.drawContours(img,np.array([[projection,tra.center]]),-1,env.color,1)
+                                    #cv.drawContours(img,np.array([[projection,tra.center]]),-1,env.color,1)
                                     findNeighboursTC(img,env, x+i, y+j, neighbour, neighbours)
                                     break
                     else:
@@ -541,9 +586,57 @@ def findHomography(env):
     else:
         print("    |> Homography failed: Not enough colinear points")
         return None
-    
 
-def evaluateMaybeCell(coloredImage, env, corners, x, y):
+
+def findHomographyAlt(env):
+    srcCoords = collectPoints(env)
+    dstTrapezoids = [env.cellConstruct[p[0]][p[1]]  for p in srcCoords]
+    dstCoords_center = np.array([tra.center[0]  for tra in dstTrapezoids])
+    dstCoords_deltaToA = np.array([tra.center[0] + tra.measure.deltaToA for tra in dstTrapezoids])
+    dstCoords_deltaToB = np.array([tra.center[0] + tra.measure.deltaToB for tra in dstTrapezoids])
+    dstCoords_deltaToC = np.array([tra.center[0] + tra.measure.deltaToC for tra in dstTrapezoids])
+    dstCoords_deltaToD = np.array([tra.center[0] + tra.measure.deltaToD for tra in dstTrapezoids])
+    srcCoords = np.array([[
+        [100*p[0]+40,100*p[1]+40],
+        #[100*p[0],100*p[1]],
+        #[100*p[0]+80,100*p[1]],
+        #[100*p[0]+80,100*p[1]+80],
+        #[100*p[0],100*p[1]+80]
+        ] for p in srcCoords]).reshape((-1,2))
+    dstCoords = np.array([
+        dstCoords_center.reshape((-1,2)),
+        #dstCoords_deltaToA.reshape((-1,2)), 
+        #dstCoords_deltaToB.reshape((-1,2)), 
+        #dstCoords_deltaToC.reshape((-1,2)), 
+        #dstCoords_deltaToD.reshape((-1,2))
+        ]).transpose(1,0,2).reshape((-1,2))
+    homography, val = cv.findHomography(srcCoords,dstCoords)
+
+    if isinstance(homography, np.ndarray):
+        print("    |> Homography")
+        print("    |   Source\t\tDestination")
+        for i in range(len(srcCoords)):
+            print(f"    |   {srcCoords[i]}\t\t{dstCoords[i]}")
+            
+        print("    |")
+        print("    |   Homography matrix")
+        print(f"    |   {homography[0]}")
+        print(f"    |   {homography[1]}")
+        print(f"    |   {homography[2]}")
+        print("    |")
+        print("    |   Controll")
+        for point in srcCoords:
+            p = np.matmul(homography,np.append(point,1))
+            print(f"    |   {point}\t->\t{p}\t->\t{p[:2]/p[2]}")
+            
+        print("    |")
+        return homography
+    else:
+        print("    |> Homography failed: Not enough colinear points")
+        return None
+
+
+def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
     shape = coloredImage.shape
     mask = np.zeros((shape[0],shape[1]))
     
@@ -554,37 +647,44 @@ def evaluateMaybeCell(coloredImage, env, corners, x, y):
     pixels = np.vstack((np.argwhere((mask == 1)), contour))
     tra = ProjectedTrapezoidComponent(pixels[...,::-1], contour[...,::-1], corners)        
     colors = collectColors(coloredImage, tra.pixels)
+    colorsHSV = collectColors(hsvImage, tra.pixels)
 
     tra.measure.setColorNormThreshold(colors)
-    tra.setColorInfo(ColorInf(colors))
+    tra.setColorInfo(ColorInf(colors, colorsHSV))
     
-    if np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation):
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Mean")
+    if tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0] + (360*0.1):
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, Mean")
         tra.isMean = True 
         return True, tra
-    elif np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation + (255*0.05)):
-    #elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): 
-    #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
-        #mean = tra.colorInfo.mean
-        #stdDeviation = tra.colorInfo.stdDeviation
-        #deviation = np.abs(colors-mean)
-        #inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
-        #inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
-        #tra.pixels = inRange
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{True}, Partial") 
-        return True, tra    
+#    elif np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation + (255*0.05)):
+#    #elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): 
+#    #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
+#        #mean = tra.colorInfo.mean
+#        #stdDeviation = tra.colorInfo.stdDeviation
+#        #deviation = np.abs(colors-mean)
+#        #inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
+#        #inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
+#        #tra.pixels = inRange
+#        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, Partial") 
+#        return True, tra    
         
-    print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviation}\t=>\t{False}")
+    print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{False}")
     
     return False, Rejected()
     
         
 def getCornerProjections(env,i,j,shape):
-    _, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = env.homographies
-    newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
-    newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
-    newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
-    newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+#    _, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = env.homographies
+#    newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
+#    newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
+#    newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
+#    newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
+    homography = env.homographies
+    newA = np.matmul(homography,np.array([100*i+5,100*j+5,1]))
+    newB = np.matmul(homography,np.array([100*i+80-5,100*j+5,1]))
+    newC = np.matmul(homography,np.array([100*i+80-5,100*j+80-5,1]))
+    newD = np.matmul(homography,np.array([100*i+5,100*j+80-5,1]))
+    
     corners = np.array([
         newA[:2]/newA[2],
         newB[:2]/newB[2],
@@ -597,9 +697,6 @@ def getCornerProjections(env,i,j,shape):
         return None
     
     return corners
-
-    
-
                 
         
 def cleanProjectedCell(env, i, j):

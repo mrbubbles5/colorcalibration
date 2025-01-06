@@ -5,7 +5,7 @@ import sys
 import random
 import cv2 as cv
 
-from matplotlib import pyplot as plt
+#from matplotlib import pyplot as plt
 
 Image = arraylist=(int,int,int)
 

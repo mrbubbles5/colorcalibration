@@ -45,7 +45,7 @@ class Result:
         self.unionArea = unionArea
         self.intersectionOverUnion = self.intersectionArea/self.unionArea
         self.rInnerBoxes = innerBoxes
-        self.AmountInnterBoxes = len(innerBoxes)
+        self.amountInnerBoxes = len(innerBoxes)
 
 
 class ReturnType:
@@ -69,6 +69,9 @@ class Encoder(json.JSONEncoder):
             return obj.__dict__
 
         return super().default(obj)
+
+#logFile = open("output.log","w")
+#sys.stdout = logFile
 
 tarDir = "../tests/target/"
 
@@ -108,12 +111,11 @@ for (path, annotationName) in annotations:
         shapes = data.get("shapes",[])
         boundingBoxes = np.array([[[int(x),int(y)] for x,y in shape.get("points",[])] for shape in shapes])
     else:
-        boundingBoxes = []
+        boundingBoxes = np.array([])
 
     rt = ReturnType(len(boundingBoxes))
 
     #print(resDir + tarDir.replace("/","--").replace("..","")+picturename+".json")
-    results = open(os.path.join(resultPath,pictureAName + ".json"),"w")
 
     #picturelist = picturename.split('.')
     #picturename = picturelist[0]
@@ -130,7 +132,7 @@ for (path, annotationName) in annotations:
     bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
     
     # Split color room   
-    #hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
+    hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
     #splitted = cv.split(hsv)
     #grayScale = cv.cvtColor(inputImage,cv.COLOR_RGB2GRAY) 
     grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY) 
@@ -211,7 +213,8 @@ for (path, annotationName) in annotations:
         approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
         candidate = TC.TrapezoidComponent(shape.component.pixels, shape.contour, approx)
         colors = TC.collectColors(inputImage, candidate.pixels)
-        colorInfo = TC.ColorInf(colors)
+        colorsHSV = TC.collectColors(hsv, candidate.pixels)
+        colorInfo = TC.ColorInf(colors, colorsHSV)
         
         candidate.measure.setColorNormThreshold(colors)
         candidate.setColorInfo(colorInfo)
@@ -234,27 +237,23 @@ for (path, annotationName) in annotations:
                 env.setMeanStandardDeviation()
                 env.setMaxStandardDeviation()
                 env.setMinStandardDeviation()
+                env.setMeanStandardDeviationHSV()
                 env.truncateCellConstruct()
                 print(f"    |> Environment {env}")
                 print("    |-----")
-
-                env.evaluateMaybeCells(bilateralFiltered)
-                env.setBoundingBox()
-
-                print("    |> Environment bounding box")
-                boundingBox = str(env.boundingBox).replace('\n','')
-                print(f"    |   {boundingBox}") 
+                print(env.toStr())
                 print("    |> Statistics")
                 print("    |   Trapezoids:")
                 print("    |   x\ty\tmean\t\t\t\t\tvariance\t\t\t\t\tstandard deviation")
                 for x,row in enumerate(env.cellConstruct):
                     for y,ele in enumerate(row):
                         if isinstance(ele, TC.TrapezoidComponent):
-                            print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+                            #print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
+                            print(f"    |   {x}\t{y}\t{ele.colorInfo.meanHSV}\t{ele.colorInfo.varHSV}\t{ele.colorInfo.stdDeviationHSV}")
                 
                 print("    |")
                 print("    |   Mean standard deviation")
-                print(f"    |   {env.meanStandardDeviation}")
+                print(f"    |   {env.meanStandardDeviationHSV}")
                 print("    |")
                 print("    |")
                 print("    |   Max standard deviation")
@@ -264,9 +263,16 @@ for (path, annotationName) in annotations:
                 print("    |   Min standard deviation")
                 print(f"    |   {env.minStandardDeviation}")
                 print("    |")
+
+                env.evaluateMaybeCells(bilateralFiltered, hsv)
+                env.setBoundingBox()
+
+                print("    |> Environment bounding box")
+                boundingBox = str(env.boundingBox).replace('\n','')
+                print(f"    |   {boundingBox}") 
                 print("    |-----")
 
-                if env.homographies!=None:
+                if isinstance(env.homographies, np.ndarray):
                     sets.append(env)
 
 
@@ -399,21 +405,27 @@ for (path, annotationName) in annotations:
                 #boxResults.append((box, env.boundingBox, intersectionArea/unionArea))
                 boxResults.append(Result(box, env.boundingBox, intersectionArea, unionArea, env.getAllTrapezoids()))
                 
+                cv.drawContours(originalImage, boxResults[-1].rInnerBoxes, -1, (0,0,0), 1)
+
                 break
         else:
                 boxResults.append(Result([],env.boundingBox,0,-1, env.getAllTrapezoids()))
          
     rt.results = boxResults
     jsonEnvs = json.dumps(rt, cls=Encoder, indent=4) 
+    results = open(os.path.join(resultPath,pictureAName + ".json"),"w")
     results.write(jsonEnvs)
     results.close()
     stop = time.time()
       
 
     #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
-    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
     #cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
     print(f"    > processed {os.path.join(tarDir,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
-    
+   
+#sys.stdout = sys.__stdout__
+#logFile.close()
+
