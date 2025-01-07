@@ -27,7 +27,7 @@ loadPackage:
 run:
 	#make compilePythonBin    
 #python3 out/src/startup.pyc
-	source ~miniconda3/bin/activate/
+	#source ~miniconda3/bin/activate/
 	make createEnvironment
 	conda run -n colorcalibration --no-capture-output make loadPackage
 	conda run -n colorcalibration --no-capture-output python src/startup.py

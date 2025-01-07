@@ -14,7 +14,8 @@ class ColorInf:
         colors: np.ndarray, 
         colorsHSV: np.ndarray):
         uColors, amount = np.unique(colors,axis=0, return_counts=True)
-
+        
+        self.colors = {}
         for i in range(len(uColors)):
             self.colors[i] = (uColors[i], amount[i])
             

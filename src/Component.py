@@ -151,7 +151,7 @@ def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
     #print(f"     Counts    =\t {counts}")
 
     minWeightIndex = np.argmax(counts)
-    minWeight = areas[minWeightIndex] if areas[minWeightIndex]>10 else 10
+    minWeight = areas[minWeightIndex] if areas[minWeightIndex]>10 else 25
 
     print(f"      Peak Size =\t {minWeight}")
     #plt.plot(areas,counts,'o')
