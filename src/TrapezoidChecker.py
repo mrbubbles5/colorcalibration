@@ -9,17 +9,10 @@ Point = list[Vector]
 PointsList = list[Point]
 
 
-class ColorInf:
-    colors = {}
-    mean = list[float]
-    meanHVS = list[float]
-    media = list[float]
-    max = list[int]
-    min = list[int]
-    var = list[float]
-    stdDeviation = list[float]
-    
-    def __init__(self, colors: np.ndarray, colorsHSV: np.ndarray):
+class ColorInf:    
+    def __init__(self, 
+        colors: np.ndarray, 
+        colorsHSV: np.ndarray):
         uColors, amount = np.unique(colors,axis=0, return_counts=True)
 
         for i in range(len(uColors)):
@@ -39,13 +32,11 @@ class ColorInf:
 
 
 class Measure:
-    deltaToA = Point
-    deltaToB = Point
-    deltaToC = Point
-    deltaToD = Point
-    colorNormThreshold = float
-
-    def __init__(self, deltaToA, deltaToB, deltaToC, deltaToD):
+    def __init__(self, 
+        deltaToA : Point, 
+        deltaToB : Point, 
+        deltaToC : Point, 
+        deltaToD : Point):
         self.deltaToA = deltaToA
         self.deltaToB = deltaToB 
         self.deltaToC = deltaToC
@@ -88,17 +79,10 @@ def collectColors(img, pixels):
 
 
 class TrapezoidComponent:
-    isRegistered = bool
-    isStart = bool
-
-    area = int
-    center = Point
-    contour = PointsList
-    corners = PointsList
-    pixels = PointsList
-    colorInfo = ColorInf
-
-    def __init__(self, pixels, contour, corners):
+    def __init__(self, 
+        pixels : PointsList, 
+        contour : PointsList, 
+        corners : PointsList):
         self.isRegistered = False
         self.isStart = False
         self.area = len(pixels)
@@ -144,22 +128,6 @@ class Rejected:
     pass
 
 class Environment:
-    foundTrapezoids = int
-    foundProjectedTrapezoids = int
-    color = (int,int,int)
-    measure = Measure
-    minRegionSize = int
-    maxRegionSize = int
-    meanStandardDeviation = float
-    maxStandardDeviation = float
-    minStandardDeviation = float
-    homographies = tuple
-
-    deltaLeft = int
-    deltaRight = int
-    deltaUp = int
-    deltaDown = int
-
     def __init__(self):
         self.cellConstruct = [[Empty() for j in range(0,11)] for i in range(0,11)]
         self.foundTrapezoids = 0

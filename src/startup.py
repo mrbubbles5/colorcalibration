@@ -28,17 +28,13 @@ from random import *
 #    tarDir = str(sys.arg[1])
 
 
-class Result:
-    correspondingBB = list[int]
-    resultBB = list[int]
-    rInnerBoxes = list[int]
-    rAmountInnerBoxes = int
-    intersectionArea = float
-    unionArea = float
-    intersectionOverUnion = float
-    
-    
-    def __init__(self, correspondingBB, resultBB, intersectionArea, unionArea, innerBoxes):
+class Result:  
+    def __init__(self, 
+        correspondingBB : list[int], 
+        resultBB : list[int], 
+        intersectionArea : float, 
+        unionArea : float, 
+        innerBoxes : list[int]):
         self.correspondingBB = correspondingBB
         self.resultBB = resultBB
         self.intersectionArea = intersectionArea
@@ -49,10 +45,7 @@ class Result:
 
 
 class ReturnType:
-    amountBoundingBoxes = int
-    results = list[float]
-
-    def __init__(self, amountBoundingBoxes):
+    def __init__(self, amountBoundingBoxes : int):
         self.amountBoundingBoxes = amountBoundingBoxes
         self.results = []
     
@@ -80,11 +73,11 @@ resDir = "./result/"
 date = str(date.today())
 fformat = ".png"
 
-absAnnotationPath = "/home/justus/Documents/projects/BA_Informatik/annotation/"
-absResDir = "/home/justus/Documents/projects/BA_Informatik/result/" 
-tarDir = absAnnotationPath
+relAnnotationPath = "../annotation/"
+relResDir = "../result/" 
+tarDir = relAnnotationPath
 
-annotations = DN.getFileList(absAnnotationPath)
+annotations = DN.getFileList(relAnnotationPath)
 
 #pictures = os.listdir(tarDir)
 
@@ -94,8 +87,8 @@ for (path, annotationName) in annotations:
     anNSplit = annotationName.split(".")[:-1]
     pictureAName = ".".join(anNSplit)
     jpgPictureName = pictureAName + ".jpg"
-    picturename = os.path.join(absAnnotationPath,path,jpgPictureName)
-    resultPath = os.path.join(absResDir,path)
+    picturename = os.path.join(relAnnotationPath,path,jpgPictureName)
+    resultPath = os.path.join(relResDir,path)
     #print(resultPath)
     
     if not DN.fileExists(resultPath, ""): 
@@ -105,8 +98,8 @@ for (path, annotationName) in annotations:
         print(f"INFO: file already processed: {jpgPictureName}")
         continue
 
-    if DN.fileExists(absAnnotationPath, os.path.join(path,pictureAName + ".json")):
-        jsonFile = open(os.path.join(absAnnotationPath, path,pictureAName + ".json"), 'r')
+    if DN.fileExists(relAnnotationPath, os.path.join(path,pictureAName + ".json")):
+        jsonFile = open(os.path.join(relAnnotationPath, path,pictureAName + ".json"), 'r')
         data = json.load(jsonFile)
         shapes = data.get("shapes",[])
         boundingBoxes = np.array([[[int(x),int(y)] for x,y in shape.get("points",[])] for shape in shapes])
@@ -420,7 +413,7 @@ for (path, annotationName) in annotations:
       
 
     #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
-    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
     #cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
     print(f"    > processed {os.path.join(tarDir,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')

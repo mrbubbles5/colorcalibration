@@ -10,19 +10,17 @@ import cv2 as cv
 Image = arraylist=(int,int,int)
 
 class Component:
-    label: int
-    pixels: list
-
-    def __init__(self, label, pixels):
+    def __init__(self, 
+        label : int, 
+        pixels : list):
         self.label = label
         self.pixels = pixels
 
 
 class Shape:
-    component: Component
-    outerContour: list
-
-    def __init__(self, component, contour):
+    def __init__(self, 
+        component : Component,
+        contour : list):
         self.component = component
         self.contour = contour
 
