@@ -161,7 +161,7 @@ class Environment:
                     pixels = np.vstack((pixels, ele.pixels)) 
 
         rect = cv.minAreaRect(pixels.reshape((-1,1,2)).astype(np.int32))
-        self.boundingBox = np.int0(cv.boxPoints(rect))
+        self.boundingBox = np.int64(cv.boxPoints(rect))
 
 
     def addElement(self,i,j,ele):

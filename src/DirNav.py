@@ -10,7 +10,7 @@ def getFileList(annotationsPath):
 
     for path, directories, files in os.walk("./"):
         for file in files:
-            if file.split(".")[-1]=="json":
+            if file.split(".")[-1]=="jpg":
                 fileList.append((path,file))
                 
     os.chdir(cwd)            
