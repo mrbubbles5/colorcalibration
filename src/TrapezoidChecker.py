@@ -1,7 +1,8 @@
 import cv2 as cv
+import enum as Enum
 import math as math
 import numpy as np
-import enum as Enum
+import ReturningValues as RV
 
 
 Vector = list[float]
@@ -285,8 +286,16 @@ class Environment:
 
 
     def getAllTrapezoids(self):
-        x = np.array(self.cellConstruct).reshape((-1))
-        return [tra.corners.reshape((-1,2)) for tra in x if isinstance(tra,TrapezoidComponent)]
+        trapezoids = []
+
+        for x in range(len(self.cellConstruct)):
+            for y in range(len(self.cellConstruct[x])):
+                tra = self.cellConstruct[x][y]
+
+                if isinstance(tra,TrapezoidComponent):
+                    trapezoids.append(RV.RTrapezoid(x,y,tra))
+        
+        return trapezoids
 
             
     def toStr(self):

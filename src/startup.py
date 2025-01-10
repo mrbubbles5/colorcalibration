@@ -18,6 +18,7 @@ import numpy as np
 
 import Component as C
 import DirNav as DN 
+import ReturningValues as RV
 import TrapezoidChecker as TC
 
 from datetime import date
@@ -28,26 +29,26 @@ from random import *
 #    tarDir = str(sys.arg[1])
 
 
-class Result:  
-    def __init__(self, 
-        correspondingBB : list[int], 
-        resultBB : list[int], 
-        intersectionArea : float, 
-        unionArea : float, 
-        innerBoxes : list[int]):
-        self.correspondingBB = correspondingBB
-        self.resultBB = resultBB
-        self.intersectionArea = intersectionArea
-        self.unionArea = unionArea
-        self.intersectionOverUnion = self.intersectionArea/self.unionArea
-        self.rInnerBoxes = innerBoxes
-        self.amountInnerBoxes = len(innerBoxes)
-
-
-class ReturnType:
-    def __init__(self, amountBoundingBoxes : int):
-        self.amountBoundingBoxes = amountBoundingBoxes
-        self.results = []
+#class Result:  
+#    def __init__(self, 
+#        correspondingBB : list[int], 
+#        resultBB : list[int], 
+#        intersectionArea : float, 
+#        unionArea : float, 
+#        innerBoxes : list[int]):
+#        self.correspondingBB = correspondingBB
+#        self.resultBB = resultBB
+#        self.intersectionArea = intersectionArea
+#        self.unionArea = unionArea
+#        self.intersectionOverUnion = self.intersectionArea/self.unionArea
+#        self.rInnerBoxes = innerBoxes
+#        self.amountInnerBoxes = len(innerBoxes)
+#
+#
+#class ReturnType:
+#    def __init__(self, amountBoundingBoxes : int):
+#        self.amountBoundingBoxes = amountBoundingBoxes
+#        self.results = []
     
 
 class Encoder(json.JSONEncoder):
@@ -58,7 +59,7 @@ class Encoder(json.JSONEncoder):
             return obj.tolist()
         if isinstance(obj, (TC.Rejected, TC.Maybe, TC.Empty)):
             return {}
-        if isinstance(obj, (TC.Environment, TC.TrapezoidComponent, TC.ProjectedTrapezoidComponent, TC.ColorInf, TC.Measure, ReturnType, Result)):
+        if isinstance(obj, (TC.Environment, TC.TrapezoidComponent, TC.ProjectedTrapezoidComponent, TC.ColorInf, TC.Measure, RV.ReturnType, RV.Result, RV.RTrapezoid)):
             return obj.__dict__
 
         return super().default(obj)
@@ -77,7 +78,7 @@ relAnnotationPath = "../annotation/"
 relResDir = "../result/" 
 tarDir = relAnnotationPath
 
-annotations = DN.getFileList(relAnnotationPath)
+annotations = DN.getFileList(relAnnotationPath, "jpg")
 
 #pictures = os.listdir(tarDir)
 
@@ -98,28 +99,11 @@ for (path, annotationName) in annotations:
         print(f"INFO: file already processed: {jpgPictureName}")
         continue
 
-    if DN.fileExists(relAnnotationPath, os.path.join(path,pictureAName + ".json")):
-        jsonFile = open(os.path.join(relAnnotationPath, path,pictureAName + ".json"), 'r')
-        data = json.load(jsonFile)
-        shapes = data.get("shapes",[])
-        boundingBoxes = np.array([[[int(x),int(y)] for x,y in shape.get("points",[])] for shape in shapes])
-    else:
-        boundingBoxes = np.array([])
-
-    rt = ReturnType(len(boundingBoxes))
-
-    #print(resDir + tarDir.replace("/","--").replace("..","")+picturename+".json")
-
-    #picturelist = picturename.split('.')
-    #picturename = picturelist[0]
-    #extension = picturelist[1]
     filename = picturename
-    print(f"INFO: started processing {filename}")# + tarDir + picturename + "." + extension)    
 
+    print(f"INFO: started processing {filename}")
 
     picturename = picturename.split('.')[0]
-
-    # Read the input image
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
     bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
@@ -387,25 +371,10 @@ for (path, annotationName) in annotations:
 #                        
 #        print("    |-----")
         
-        for box in boundingBoxes:
-            ret, intersectionPoints = cv.intersectConvexConvex(box, env.boundingBox)
-            if ret > 0:
-                intersectionArea = cv.contourArea(intersectionPoints)
-                boundingBoxArea = cv.contourArea(box)
-                envBBoxArea = cv.contourArea(env.boundingBox)
-                unionArea = boundingBoxArea + envBBoxArea - intersectionArea
-
-                #boxResults.append((box, env.boundingBox, intersectionArea/unionArea))
-                boxResults.append(Result(box, env.boundingBox, intersectionArea, unionArea, env.getAllTrapezoids()))
-                
-                cv.drawContours(originalImage, boxResults[-1].rInnerBoxes, -1, (0,0,0), 1)
-
-                break
-        else:
-                boxResults.append(Result([],env.boundingBox,0,-1, env.getAllTrapezoids()))
+        innerBoxes = env.getAllTrapezoids() 
+        boxResults.append(RV.Result(env.boundingBox, innerBoxes, len(innerBoxes)))
          
-    rt.results = boxResults
-    jsonEnvs = json.dumps(rt, cls=Encoder, indent=4) 
+    jsonEnvs = json.dumps(RV.ReturnType(boxResults), cls=Encoder, indent=4) 
     results = open(os.path.join(resultPath,pictureAName + ".json"),"w")
     results.write(jsonEnvs)
     results.close()

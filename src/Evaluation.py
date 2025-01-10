@@ -1,70 +1,72 @@
 import json
 import os
 
+import cv2 as cv
+import numpy as np
+
 import DirNav as DN
-
-class Result:
-    def __init__(self, correspondingBB, resultBB, intersectionArea, unionArea, intersectionOverUnion, rInnerBoxes, amountInnerBoxes):
-        self.correspondingBB = correspondingBB
-        self.resultBB = resultBB
-        self.intersectionArea = intersectionArea
-        self.unionArea = unionArea
-        self.intersectionOverUnion = intersectionOverUnion
-        self.rInnerBoxes = rInnerBoxes
-        self.amountInnerBoxes = amountInnerBoxes
+import ReturningValues as RV
 
 
-class ReturnType:
-    def __init__(self, amountBoundingBoxes):
-        self.amountBoundingBoxes = amountBoundingBoxes
-        self.results = []
-
-
-resultDirectory = "../result"
-resultPaths = DN.getFileList(resultDirectory)
-
-truePositive = []
-trueNegative = []
-falsePositive = []
-falseNegative = []
-
-for resultPath, resultName in resultPaths:
-    relPath = os.path.join(resultDirectory, resultPath, resultName)
-    jsonString = open(relPath)
-    resultDic = json.load(jsonString)
+def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]): 
+    amountLabels = 0
+    resultDirectory = "../result"
+    resultPaths = DN.getFileList(resultDirectory, "json")
+    annotationDirectory = "../annotation"
     
-    amountBoundingBoxes = resultDic.get("amountBoundingBoxes",0)
-    results = [Result(**result) for result in resultDic.get("results",[])]
+    truePositive = []
+    trueNegative = []
+    falsePositive = []
+    falseNegative = []
     
-    if amountBoundingBoxes == 0 and len(results) == 0:
-        trueNegative.append(os.path.join(resultPath, resultName))
-    elif amountBoundingBoxes == 0 and len(results) != 0:
-        falsePositive.append(os.path.join(resultPath, resultName))
-    elif amountBoundingBoxes != 0 and len(results) == 0:
-        falseNegative.append(os.path.join(resultPath, resultName))    
-    elif amountBoundingBoxes != 0 and len(results) != 0:
-        if amountBoundingBoxes != len(results):
-            falsePositive.append(os.path.join(resultPath, resultName))
+    for resultPath, resultName in resultPaths:
+        relResPath = os.path.join(resultDirectory, resultPath, resultName)
+        resultJsonString = open(relResPath)
+        resultDict = json.load(resultJsonString)
+        
+        if DN.fileExists(os.path.join(annotationDirectory, resultPath), resultName):
+            relAnnPath = os.path.join(annotationDirectory, resultPath, resultName)
+            annotationJsonString = open(relAnnPath)
+            annotationDict = json.load(annotationJsonString)
+            shapes = annotationDict.get("shapes", [])
+            labels = np.array([[[int(x),int(y)] for x,y in shape.get("points",[])] for shape in shapes])
         else:
-            isPositive = True
+            labels = []
 
-            for result in results:
-                if result.intersectionOverUnion == 0:
-                    isPositive = False
+        #amountBoundingBoxes = resultDic.get("amountBoundingBoxes",0)
+        results = [RV.Result(**result) for result in resultDict.get("results",[])]
+        amountLabels += len(labels)
 
-            if isPositive:
-                truePositive.append(os.path.join(resultPath, resultName))
+        for result in results:
+            for label in labels:
+                intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
+                labelArea = cv.contourArea(label)
+                resultBBArea = cv.contourArea(np.array(result.resultBB))
+                unionArea = labelArea + resultBBArea - intersectionArea
+                
+                if iou <= intersectionArea / unionArea:
+                    truePositive.append((relResPath, label, result.resultBB))
+                    break
+                elif 0 < intersectionArea / unionArea < iou:
+                    falseNegative.append((relResPath, label, result.resultBB))
+                    break
             else:
-                falsePositive.append(os.path.join(resultPath, resultName))
+                falsePositive.append((relResPath, [], result.resultBB))                 
 
-print(f"TP: {len(truePositive)}")
-print(f"FP: {len(falsePositive)}")
-print(f"TN: {len(trueNegative)}")
-print(f"FN: {len(falseNegative)}")
+    return (truePositive, trueNegative, falsePositive, falseNegative)
 
 
-
-
-
+for iou in [0.2,0.5,0.75,0.9,0.95]:
+    print(f"IOU - {iou}")
+    truePositive, trueNegative, falsePositive, falseNegative = evalResults(iou)
+    print(f"TP: {len(truePositive)}")
+    print(f"FP: {len(falsePositive)}")
+    print(f"FN: {len(falseNegative)}")
+    precision = len(truePositive)/(len(truePositive)+len(trueNegative)+len(falsePositive))
+    print(f"Precision: {precision}")
+    recall = len(truePositive)/(len(truePositive)+len(falsePositive))
+    print(f"Recall: {recall}")
+    f1 = 2/(1/precision+1/recall)
+    print(f"F1: {f1}")
 
 

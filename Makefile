@@ -32,6 +32,11 @@ run:
 	conda run -n colorcalibration --no-capture-output make loadPackage
 	conda run -n colorcalibration --no-capture-output python src/startup.py
 	
+evaluate:
+	make createEnvironment
+	conda run -n colorcalibration --no-capture-output make loadPackage
+	conda run -n colorcalibration --no-capture-output python src/Evaluation.py
+
 compile:
 	pyinstaller --onefile src/startup.py
 

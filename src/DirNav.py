@@ -1,16 +1,14 @@
 import os
 
 
-def getFileList(annotationsPath):
-    # this needs an absolute path
+def getFileList(annotationsPath, fileEnding):
     fileList = []
     cwd = os.getcwd()
-    print(f"current working dir {cwd}")
     os.chdir(annotationsPath)
 
     for path, directories, files in os.walk("./"):
         for file in files:
-            if file.split(".")[-1]=="jpg":
+            if file.split(".")[-1]==fileEnding:
                 fileList.append((path,file))
                 
     os.chdir(cwd)            
