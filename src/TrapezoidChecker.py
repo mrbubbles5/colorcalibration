@@ -301,15 +301,17 @@ class Environment:
     def toStr(self):
         output = "    |> Structure\n"
         color = (0,0,0)
-        for j in range(0,len(self.cellConstruct[0])):
+        for i in range(0,len(self.cellConstruct)):
             output += "    |\t"
-            for i in range(0,len(self.cellConstruct)):
+            for j in range(0,len(self.cellConstruct[i])):
                 member = self.cellConstruct[i][j]
                 
                 if isinstance(member, Empty):
                     output += "E, "
                 elif isinstance(member, Maybe):
                     output += "M, "
+                elif isinstance(member, Rejected):
+                    output += "R, "
                 elif isinstance(member,TrapezoidComponent):
                     #color = member.color
                     if member.isStart:
@@ -343,14 +345,30 @@ class Environment:
         
    
     def truncateCellConstruct(self):
-        self.cellConstruct = np.array(self.cellConstruct)[self.startPoint[1] - self.deltaUp: self.startPoint[1] + self.deltaDown + 1, self.startPoint[0]-self.deltaLeft:self.startPoint[0]+self.deltaRight + 1]    
+        horizontal = self.deltaLeft + 1 + self.deltaRight
+        horizontalGap = 6 - horizontal
+        vertical = self.deltaUp + 1 + self.deltaDown
+        verticalGap = 6 - vertical
+
+        if horizontalGap in [0,1]:
+            verticalGap = 4 - vertical
+        elif verticalGap in [0,1]:
+            horizontalGap = 4 - horizontal
+
+        deltaUp = self.deltaUp + verticalGap
+        deltaDown = self.deltaDown + verticalGap
+        deltaLeft = self.deltaLeft + horizontalGap
+        deltaRight = self.deltaRight + horizontalGap
+
+        self.cellConstruct = np.array(self.cellConstruct)[
+            self.startPoint[1] - deltaUp : self.startPoint[1] + deltaDown + 1, 
+            self.startPoint[0] - deltaLeft : self.startPoint[0] + deltaRight + 1]    
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):
             self.setHomographies(findHomographyAlt(self))
             
             if isinstance(self.homographies, np.ndarray): 
-#                homography_center, _, _, _, _ = self.homographies
                 homography_center = self.homographies
                 maybeCells = []
                 shape = coloredImage.shape
@@ -372,12 +390,11 @@ class Environment:
                 
                         if isinstance(corners, np.ndarray):                           
                             isAccepted, maybeTra = evaluateMaybeCell(coloredImage, hsvImage, self, corners, i, j)
+                            self.addElement(i,j,maybeTra)
                             
                             if isAccepted:
                                 setNewMaybeNeighbours(self, maybeCells,i,j)
-            
-                            self.addElement(i,j,maybeTra)
-                            
+        
                         else:
                             self.addElement(i,j,Rejected())
 
@@ -630,21 +647,10 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
     tra.measure.setColorNormThreshold(colors)
     tra.setColorInfo(ColorInf(colors, colorsHSV))
     
-    if tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0] + (360*0.1):
+    if tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0]:# + (360*0.1):
         print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, Mean")
         tra.isMean = True 
         return True, tra
-#    elif np.all(tra.colorInfo.stdDeviation < env.meanStandardDeviation + (255*0.05)):
-#    #elif nLEQ(tra.colorInfo.stdDeviation, env.maxStandardDeviation, 2): 
-#    #np.linalg.norm(tra.colorInfo.stdDeviation) <= np.linalg.norm(env.maxStandardDeviation):
-#        #mean = tra.colorInfo.mean
-#        #stdDeviation = tra.colorInfo.stdDeviation
-#        #deviation = np.abs(colors-mean)
-#        #inRangeArg = np.argwhere(np.all(deviation<=env.meanStandardDeviation, axis=1))
-#        #inRange = np.array([tra.pixels[i] for i in inRangeArg]).reshape((-1,2))
-#        #tra.pixels = inRange
-#        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, Partial") 
-#        return True, tra    
         
     print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{False}")
     
