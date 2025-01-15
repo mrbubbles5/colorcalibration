@@ -33,7 +33,6 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
         else:
             labels = []
 
-        #amountBoundingBoxes = resultDic.get("amountBoundingBoxes",0)
         results = [RV.Result(**result) for result in resultDict.get("results",[])]
         amountLabels += len(labels)
 
@@ -58,11 +57,11 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
 
 for iou in [0.2,0.5,0.75,0.9,0.95]:
     print(f"IOU - {iou}")
-    truePositive, trueNegative, falsePositive, falseNegative = evalResults(iou)
+    truePositive, _, falsePositive, falseNegative = evalResults(iou)
     print(f"TP: {len(truePositive)}")
     print(f"FP: {len(falsePositive)}")
     print(f"FN: {len(falseNegative)}")
-    precision = len(truePositive)/(len(truePositive)+len(trueNegative)+len(falsePositive))
+    precision = len(truePositive)/(len(truePositive)+len(falseNegative)+len(falsePositive))
     print(f"Precision: {precision}")
     recall = len(truePositive)/(len(truePositive)+len(falsePositive))
     print(f"Recall: {recall}")

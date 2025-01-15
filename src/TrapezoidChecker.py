@@ -1,7 +1,7 @@
 import cv2 as cv
-import enum as Enum
 import math as math
 import numpy as np
+
 import ReturningValues as RV
 
 
@@ -142,7 +142,7 @@ class Environment:
         self.maxStandardDeviation = 0.
         self.minStandardDeviation = 0.
         self.meanStandardDeviationHSV = 0.
-        self.homographies = (np.zeros((1,1)))
+        self.homography = (np.zeros((1,1)))
         
         self.startPoint = (5,5)
         self.deltaLeft = 0
@@ -229,8 +229,8 @@ class Environment:
             math.sqrt(np.sum((gapSumR/amountGapsR)**2))])
 
 
-    def setHomographies(self, homographies):
-        self.homographies = homographies
+    def setHomographies(self, homography):
+        self.homography = homography
 
         
     def setRegionSizeThresholds(self):
@@ -366,10 +366,10 @@ class Environment:
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):
-            self.setHomographies(findHomographyAlt(self))
+            self.setHomographies(findHomography(self))
             
-            if isinstance(self.homographies, np.ndarray): 
-                homography_center = self.homographies
+            if isinstance(self.homography, np.ndarray): 
+                homography_center = self.homography
                 maybeCells = []
                 shape = coloredImage.shape
                 
@@ -413,46 +413,6 @@ def setNewMaybeNeighbours(env, maybeCells, i,j):
                 if not (i+k,j+l) in maybeCells:
                     maybeCells.append((i+k,j+l))  
                     
-
-def includes_point_RayCast(trapezoid, point):
-# An Algorithm for Judging Points Inside or Outside A Polygon
-# Ye, Guangrui, Shiqi
-
-    f = 0      
-    points_len = len(trapezoid.points)
-    
-    for i,curr_point in enumerate(trapezoid.points):
-            if i == points_len-1:
-                border1 = 0
-            else:
-                border1 = i+1
-                
-            if i == 0:
-                border2 = -1
-            else:
-                border2 = i-1
-                
-            if (curr_point[0][0] < point[0][0] 
-                and trapezoid.points[border1][0][0]>=point[0][0]):
-                val = ((point[0][1]-curr_point[0][1])*(trapezoid.points[border1][0][0]-curr_point[0][0])
-                        -(trapezoid.points[border1][0][1]-curr_point[0][1])*(point[0][0]-curr_point[0][0]))
-                
-                if val>0:
-                    f+=1
-            
-            elif (curr_point[0][0] < point[0][0]
-                and trapezoid.points[border2][0][0]>=point[0][0]):                
-                val = ((point[0][1]-curr_point[0][1])*(trapezoid.points[border2][0][0]-curr_point[0][0])
-                       -(trapezoid.points[border2][0][1]-curr_point[0][1])*(point[0][0]-curr_point[0][0]))
-                    
-                if val>0:
-                    f+=1
-        
-    if f%2==1:
-        return True
-    
-    return False
-
 
 def includesPoint(trapezoid, point):
     return np.any(np.all(trapezoid.pixels == point, axis=1))
@@ -541,49 +501,10 @@ def collectPoints(env):
             tra = env.cellConstruct[i][j]
             if isinstance(tra, TrapezoidComponent):
                 trapezoidPositions.append([i,j])
-    return np.array(trapezoidPositions)
+    return np.array(trapezoidPositio
 
- 
+
 def findHomography(env):
-    srcCoords = collectPoints(env)
-    dstTrapezoids = [env.cellConstruct[p[0]][p[1]]  for p in srcCoords]
-    dstCoords_center = np.array([tra.center[0]  for tra in dstTrapezoids])
-    dstCoords_deltaToA = np.array([tra.center[0] + tra.measure.deltaToA for tra in dstTrapezoids])
-    dstCoords_deltaToB = np.array([tra.center[0] + tra.measure.deltaToB for tra in dstTrapezoids])
-    dstCoords_deltaToC = np.array([tra.center[0] + tra.measure.deltaToC for tra in dstTrapezoids])
-    dstCoords_deltaToD = np.array([tra.center[0] + tra.measure.deltaToD for tra in dstTrapezoids])
-    homography_center, valC = cv.findHomography(srcCoords, dstCoords_center)
-    homography_deltaToA, valA = cv.findHomography(srcCoords, dstCoords_deltaToA)
-    homography_deltaToB, valB = cv.findHomography(srcCoords, dstCoords_deltaToB)
-    homography_deltaToC, valC = cv.findHomography(srcCoords, dstCoords_deltaToC)
-    homography_deltaToD, valD = cv.findHomography(srcCoords, dstCoords_deltaToD)
-    
-    if isinstance(homography_center, np.ndarray):
-        print("    |> Homography")
-        print("    |   Used Point\tSource\t\tDestination")
-        for i in range(len(srcCoords)):
-            print(f"    |   {valC[i][0]}\t\t{srcCoords[i]}\t\t{dstCoords_center[i]}")
-            
-        print("    |")
-        print("    |   Homography matrix")
-        print(f"    |   {homography_center[0]}")
-        print(f"    |   {homography_center[1]}")
-        print(f"    |   {homography_center[2]}")
-        print("    |")
-        print("    |   Controll")
-        for point in srcCoords:
-            p = np.matmul(homography_center,np.append(point,1))
-            print(f"    |   {point}\t->\t{p}\t->\t{p[:2]/p[2]}")
-            
-        print("    |")
-    
-        return (homography_center, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD)
-    else:
-        print("    |> Homography failed: Not enough colinear points")
-        return None
-
-
-def findHomographyAlt(env):
     srcCoords = collectPoints(env)
     dstTrapezoids = [env.cellConstruct[p[0]][p[1]]  for p in srcCoords]
     dstCoords_center = np.array([tra.center[0]  for tra in dstTrapezoids])
@@ -658,12 +579,7 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
     
         
 def getCornerProjections(env,i,j,shape):
-#    _, homography_deltaToA, homography_deltaToB, homography_deltaToC, homography_deltaToD = env.homographies
-#    newA = np.matmul(homography_deltaToA,np.array([i,j,1]))
-#    newB = np.matmul(homography_deltaToB,np.array([i,j,1]))
-#    newC = np.matmul(homography_deltaToC,np.array([i,j,1]))
-#    newD = np.matmul(homography_deltaToD,np.array([i,j,1]))
-    homography = env.homographies
+    homography = env.homography
     newA = np.matmul(homography,np.array([100*i+5,100*j+5,1]))
     newB = np.matmul(homography,np.array([100*i+80-5,100*j+5,1]))
     newC = np.matmul(homography,np.array([100*i+80-5,100*j+80-5,1]))
@@ -683,55 +599,12 @@ def getCornerProjections(env,i,j,shape):
     return corners
                 
         
-def cleanProjectedCell(env, i, j):
-    circle = [
-    (0,-1),(1,0),(0,1),(-1,0)    
-    ]
-    neighboursToCheck = []
-    neighbourCount = 0
-    projectedNeighbourCount = 0
-    current = env.cellConstruct[i][j]
-
-    for (k,l) in circle:
-        if 0<=i+k<len(env.cellConstruct) and 0<=j+l<len(env.cellConstruct[i]):
-            neighbour = env.cellConstruct[i+k][j+l]
-            
-            if isinstance(neighbour, ProjectedTrapezoidComponent):
-                if neighbour.registered:
-                    neighbourCount += 1
-                else:
-                    if not neighbour.isVisited:    
-                        neighbour.isVisited = True
-                        neighboursToCheck.append((i+k,j+l))
-            elif isinstance(neighbour, TrapezoidComponent):
-                neighbourCount += 1
-
-    if len(neighboursToCheck)!=0:
-        for (k,l) in neighboursToCheck:
-            cleanProjectedCell(env,k,l)
-               
-    current.isVisited = False
-
-    if neighbourCount >= 2:
-            current.registered = True
 
 
-def cleanProjectedCells(env):
-    for i in range(len(env.cellConstruct)):
-        for j in range(len(env.cellConstruct[i])):
-            cleanProjectedCell(env, i, j)
 
-    for i in range(len(env.cellConstruct)):
-        for j in range(len(env.cellConstruct[i])):
-            tra = env.cellConstruct[i][j]
 
-            if isinstance(tra, ProjectedTrapezoidComponent) and not tra.registered:
-                    env.cellConstruct[i][j] = Rejected()
 
     
             
     
-    
-    
-    
-    
+      

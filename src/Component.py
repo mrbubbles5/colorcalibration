@@ -1,8 +1,6 @@
 import math
 import numpy as np
-import sys
 
-import random
 import cv2 as cv
 
 #from matplotlib import pyplot as plt

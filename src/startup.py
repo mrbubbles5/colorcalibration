@@ -9,9 +9,10 @@ Created on Wed Sep  4 15:54:35 2024
 import json
 import math
 import os
-import resource
+import random
 import sys
 import time
+
 
 import cv2 as cv
 import numpy as np
@@ -20,35 +21,6 @@ import Component as C
 import DirNav as DN 
 import ReturningValues as RV
 import TrapezoidChecker as TC
-
-from datetime import date
-from random import *
-
-
-#if __name__ == "__main__":
-#    tarDir = str(sys.arg[1])
-
-
-#class Result:  
-#    def __init__(self, 
-#        correspondingBB : list[int], 
-#        resultBB : list[int], 
-#        intersectionArea : float, 
-#        unionArea : float, 
-#        innerBoxes : list[int]):
-#        self.correspondingBB = correspondingBB
-#        self.resultBB = resultBB
-#        self.intersectionArea = intersectionArea
-#        self.unionArea = unionArea
-#        self.intersectionOverUnion = self.intersectionArea/self.unionArea
-#        self.rInnerBoxes = innerBoxes
-#        self.amountInnerBoxes = len(innerBoxes)
-#
-#
-#class ReturnType:
-#    def __init__(self, amountBoundingBoxes : int):
-#        self.amountBoundingBoxes = amountBoundingBoxes
-#        self.results = []
     
 
 class Encoder(json.JSONEncoder):
@@ -67,30 +39,17 @@ class Encoder(json.JSONEncoder):
 #logFile = open("output.log","w")
 #sys.stdout = logFile
 
-tarDir = "../tests/target/"
-
-resDir = "./result/"
-
-date = str(date.today())
-fformat = ".png"
-
 relAnnotationPath = "../annotation/"
 relResDir = "../result/" 
 tarDir = relAnnotationPath
-
 annotations = DN.getFileList(relAnnotationPath, "jpg")
 
-#pictures = os.listdir(tarDir)
-
-#for picturename in pictures:
-#print(annotations)
 for (path, annotationName) in annotations:
     anNSplit = annotationName.split(".")[:-1]
     pictureAName = ".".join(anNSplit)
     jpgPictureName = pictureAName + ".jpg"
     picturename = os.path.join(relAnnotationPath,path,jpgPictureName)
     resultPath = os.path.join(relResDir,path)
-    #print(resultPath)
     
     if not DN.fileExists(resultPath, ""): 
         os.makedirs(resultPath)
@@ -107,39 +66,16 @@ for (path, annotationName) in annotations:
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
     bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
-    
-    # Split color room   
     hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
-    #splitted = cv.split(hsv)
-    #grayScale = cv.cvtColor(inputImage,cv.COLOR_RGB2GRAY) 
-    grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY) 
-
-    #cv.imwrite("./result/bin/" +picturename+"_hue"+fformat, splitted[0])
-    #cv.imwrite("./result/bin/" +picturename+"_saturation"+fformat, splitted[1])
-    #cv.imwrite("./result/bin/" +picturename+"_value"+fformat, splitted[2])
-
-    
+    grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY)    
     
     start = time.time() 
     
     shape = inputImage.shape
-    # Kerner support 8MB storage per default. this causes segfault. See here:
-    #https://unix.stackexchange.com/questions/145557/how-does-stack-allocation-work-in-linux/239323#239323
-    #https://stackoverflow.com/questions/3323001/what-is-the-maximum-recursion-depth-and-how-to-increase-it
-    #sys.setrecursionlimit(shape[0]*shape[1]//2)
-    #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,resource.RLIM_INFINITY])
-    #resource.setrlimit(resource.RLIMIT_STACK, [1024*1024*1024,4*1024*1024*1024])
-
-    #adaptiveThresholdImg = cv.adaptiveThreshold(splitted[2],255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,21,0)
-    adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,1)
-    
-    #cv.imwrite("./result/bin/gray_" +picturename+fformat, grayScale)
-    #cv.imwrite("./result/bin/" +picturename+fformat, adaptiveThresholdImg)
-    
+    adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,1)    
     shapes, componentImg = C.collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
     
     print("    > collected all relevant components")
-    #cv.imwrite("./result/bin/" + "reduced_" +picturename+fformat, adaptiveThresholdImg)
     
     approximations = {}
     chosenShapes = {} 
@@ -152,15 +88,9 @@ for (path, annotationName) in annotations:
         shape = shapes[s]
         
         if len(shape.contour)>4:
-            # Approximate length of contour
-            perimeter = len(shape.contour)#cv.arcLength(transformedContour, True)
-
-            #Calculates defining points of 
-            #https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm
-            #approx = cv.approxPolyDP(np.array([shape.contour]), 0.1*perimeter, True)
+            perimeter = len(shape.contour)
             approx = cv.approxPolyDP(shape.contour, 0.1*perimeter, True)
 
-            # Calculate aspect ratio and bounding box        
             if len(approx) == 4:
                 a = [approx[0][0][0]-approx[1][0][0],approx[0][0][1]-approx[1][0][1]]
                 a_length = math.sqrt(pow(a[0],2)+pow(a[1],2))
@@ -196,14 +126,13 @@ for (path, annotationName) in annotations:
         candidate.measure.setColorNormThreshold(colors)
         candidate.setColorInfo(colorInfo)
         trapezoids.append(candidate)
-    
-    #cv.imwrite("./result/bin/" + "filtered_" +picturename+fformat, filteredImage)  
+
     
     for candidate in trapezoids:
         if not candidate.isStart and not candidate.isRegistered:
             env = TC.Environment()
             candidate.isStart = True
-            env.color = (randint(0,256),randint(0,256),randint(0,256))
+            env.color = (random.randint(0,256),random.randint(0,256),random.randint(0,256))
             env.measure = candidate.measure
             
             TC.findNeighboursTC(originalImage, env, (len(env.cellConstruct[0])-1)//2, (len(env.cellConstruct)-1)//2, candidate, trapezoids)
@@ -225,7 +154,6 @@ for (path, annotationName) in annotations:
                 for x,row in enumerate(env.cellConstruct):
                     for y,ele in enumerate(row):
                         if isinstance(ele, TC.TrapezoidComponent):
-                            #print(f"    |   {x}\t{y}\t{ele.colorInfo.mean}\t{ele.colorInfo.var}\t{ele.colorInfo.stdDeviation}")
                             print(f"    |   {x}\t{y}\t{ele.colorInfo.meanHSV}\t{ele.colorInfo.varHSV}\t{ele.colorInfo.stdDeviationHSV}")
                 
                 print("    |")
@@ -249,7 +177,7 @@ for (path, annotationName) in annotations:
                 print(f"    |   {boundingBox}") 
                 print("    |-----")
 
-                if isinstance(env.homographies, np.ndarray):
+                if isinstance(env.homography, np.ndarray):
                     sets.append(env)
 
 
