@@ -361,8 +361,8 @@ class Environment:
 #        deltaRight = self.deltaRight + horizontalGap
 
         self.cellConstruct = np.array(self.cellConstruct)[
-            self.startPoint[1] - self.deltaUp : self.startPoint[1] + deltaDown + 1, 
-            self.startPoint[0] - self.deltaLeft : self.startPoint[0] + deltaRight + 1]    
+            self.startPoint[1] - self.deltaUp : self.startPoint[1] + self.deltaDown + 1, 
+            self.startPoint[0] - self.deltaLeft : self.startPoint[0] + self.deltaRight + 1]    
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):
