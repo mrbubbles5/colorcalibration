@@ -176,7 +176,9 @@ for (path, annotationName) in annotations:
                 boundingBox = str(env.boundingBox).replace('\n','')
                 print(f"    |   {boundingBox}") 
                 print("    |-----")
-
+                
+                if ((env.deltaLeft + 1 + env.deltaRight)<=3 or (env.deltaUp + 1 + env.deltaDown)<=3) and (env.deltaLeft + 1 + env.deltaRight)*(env.deltaUp + 1 + env.deltaDown)<=6:
+                    continue
                 if isinstance(env.homography, np.ndarray):
                     sets.append(env)
 
