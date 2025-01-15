@@ -501,7 +501,7 @@ def collectPoints(env):
             tra = env.cellConstruct[i][j]
             if isinstance(tra, TrapezoidComponent):
                 trapezoidPositions.append([i,j])
-    return np.array(trapezoidPositio
+    return np.array(trapezoidPositions)
 
 
 def findHomography(env):

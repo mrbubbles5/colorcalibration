@@ -20,7 +20,7 @@ loadPackage:
 	    echo "cv2 (OpenCV) is already installed in colorcalibration.";\
 	else\
 	    echo "Installing cv2 (OpenCV) in colorcalibration.";\
-	    conda install -y -n colorcalibration -c conda-forge opencv;\
+	    conda install -y -n colorcalibration -c conda-forge opencv=4.10;\
 	fi
 	echo "Environment colorcalibration is ready with cv2 installed."
 
@@ -30,7 +30,7 @@ run:
 	#source ~miniconda3/bin/activate/
 	make createEnvironment
 	conda run -n colorcalibration --no-capture-output make loadPackage
-	conda run -n colorcalibration --no-capture-output python src/startup.py
+	conda run -n colorcalibration --no-capture-output python src/Main.py
 	
 evaluate:
 	make createEnvironment
