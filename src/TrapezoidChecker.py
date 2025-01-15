@@ -345,24 +345,24 @@ class Environment:
         
    
     def truncateCellConstruct(self):
-        horizontal = self.deltaLeft + 1 + self.deltaRight
-        horizontalGap = 6 - horizontal
-        vertical = self.deltaUp + 1 + self.deltaDown
-        verticalGap = 6 - vertical
-
-        if horizontalGap in [0,1]:
-            verticalGap = 4 - vertical
-        elif verticalGap in [0,1]:
-            horizontalGap = 4 - horizontal
-
-        deltaUp = self.deltaUp + verticalGap
-        deltaDown = self.deltaDown + verticalGap
-        deltaLeft = self.deltaLeft + horizontalGap
-        deltaRight = self.deltaRight + horizontalGap
+#        horizontal = self.deltaLeft + 1 + self.deltaRight
+#        horizontalGap = 6 - horizontal
+#        vertical = self.deltaUp + 1 + self.deltaDown
+#        verticalGap = 6 - vertical
+#
+#        if horizontalGap in [0,1]:
+#            verticalGap = 4 - vertical
+#        elif verticalGap in [0,1]:
+#            horizontalGap = 4 - horizontal
+#
+#        deltaUp = self.deltaUp + verticalGap
+#        deltaDown = self.deltaDown + verticalGap
+#        deltaLeft = self.deltaLeft + horizontalGap
+#        deltaRight = self.deltaRight + horizontalGap
 
         self.cellConstruct = np.array(self.cellConstruct)[
-            self.startPoint[1] - deltaUp : self.startPoint[1] + deltaDown + 1, 
-            self.startPoint[0] - deltaLeft : self.startPoint[0] + deltaRight + 1]    
+            self.startPoint[1] - self.deltaUp : self.startPoint[1] + deltaDown + 1, 
+            self.startPoint[0] - self.deltaLeft : self.startPoint[0] + deltaRight + 1]    
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):

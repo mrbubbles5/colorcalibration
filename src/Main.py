@@ -66,7 +66,7 @@ for (path, annotationName) in annotations:
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
     bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
-    hsv = cv.cvtColor(inputImage,cv.COLOR_RGB2HSV)
+    hsv = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2HSV)
     grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY)    
     
     start = time.time() 
