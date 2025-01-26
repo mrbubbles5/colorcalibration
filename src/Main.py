@@ -66,8 +66,8 @@ for (path, annotationName) in annotations:
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
     bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
-    hsv = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2HSV)
-    grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_RGB2GRAY)    
+    hsv = cv.cvtColor(bilateralFiltered,cv.COLOR_BGR2HSV)
+    grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_BGR2GRAY)    
     
     start = time.time() 
     
@@ -185,6 +185,38 @@ for (path, annotationName) in annotations:
 
 
     for env in sets:
+        if not env.homography is None:
+            for i in range(len(env.cellConstruct)):
+                for j in range(len(env.cellConstruct[i])):
+                    ele = env.cellConstruct[i][j]
+
+                    if isinstance(ele, TC.TrapezoidComponent):
+                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
+                        pA = (pA[:2]/pA[2]).reshape((1,2))
+                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
+                        pB = (pB[:2]/pB[2]).reshape((1,2))
+                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
+                        pC = (pC[:2]/pC[2]).reshape((1,2))
+                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
+                        pD = (pD[:2]/pD[2]).reshape((1,2))
+                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
+    
+                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
+                        cv.drawContours(originalImage, [ele.corners], -1, (0,255,255), 1)
+                    else:
+                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
+                        pA = (pA[:2]/pA[2]).reshape((1,2))
+                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
+                        pB = (pB[:2]/pB[2]).reshape((1,2))
+                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
+                        pC = (pC[:2]/pC[2]).reshape((1,2))
+                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
+                        pD = (pD[:2]/pD[2]).reshape((1,2))
+                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
+    
+                        cv.drawContours(originalImage, [corners], -1, (0,255,0), 1)
+
+
 #        print(f"    |> Environment {env}")
 #        print("    |-----")
 #        print("    |> Environment bounding box")
@@ -312,7 +344,7 @@ for (path, annotationName) in annotations:
       
 
     #cv.imwrite("./result/" + date + "__" + picturename+fformat, originalImage)
-    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
     #cv.imwrite(os.path.join(resultPath,"component_filtering_" + pictureAName + ".png"), componentImg)
     #cv.imwrite("./result/" + date + "__" + "bilateral_" + picturename+fformat, bilateralFiltered)
     print(f"    > processed {os.path.join(tarDir,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')

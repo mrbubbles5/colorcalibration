@@ -19,6 +19,7 @@ class ColorInf:
         self.colors = {}
         for i in range(len(uColors)):
             self.colors[i] = (uColors[i], amount[i])
+        self.colorsHSV = colorsHSV
             
         weights = amount.reshape(-1,1)    
         
@@ -76,7 +77,7 @@ def collectColors(img, pixels):
     
     for p in pixels:
         colors.append(img[p[1]][p[0]])
-    
+
     return np.array(colors)
 
 
@@ -433,7 +434,11 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                 [ 0,-1, tra.center + tra.measure.deltaToA + tra.measure.deltaToB],
                 [ 1, 0, tra.center + tra.measure.deltaToD + tra.measure.deltaToA],
                 [ 0, 1, tra.center + tra.measure.deltaToC + tra.measure.deltaToD],
-                [-1, 0, tra.center + tra.measure.deltaToB + tra.measure.deltaToC]
+                [-1, 0, tra.center + tra.measure.deltaToB + tra.measure.deltaToC],
+                [ 1,-1, tra.center + 2*tra.measure.deltaToA],
+                [ 1, 1, tra.center + 2*tra.measure.deltaToD],
+                [ -1, 1, tra.center + 2*tra.measure.deltaToC],
+                [-1, -1, tra.center + 2*tra.measure.deltaToB]
             ]
 
             hChange = env.startPoint[1] - y
@@ -567,23 +572,37 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
 
     tra.measure.setColorNormThreshold(colors)
     tra.setColorInfo(ColorInf(colors, colorsHSV))
-    
-    if tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0]:# + (360*0.1):
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, Mean")
+
+    if np.all(np.all(tra.colorInfo.stdDeviationHSV <= env.meanStandardDeviationHSV, axis=0)):
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, in environment std dev")
         tra.isMean = True 
         return True, tra
+    elif tra.colorInfo.stdDeviationHSV[0] > env.meanStandardDeviationHSV[0] and np.all(np.all(tra.colorInfo.stdDeviationHSV[1:] <= env.meanStandardDeviationHSV[1:], axis=0)):
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, saturation and value in environment std dev")
+        return True, tra
         
+    elif tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0]:
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, hue in environment std dev")
+        return True, tra
+
+    minH = np.min(tra.colorInfo.colorsHSV[:,0])
+    maxH = np.max(tra.colorInfo.colorsHSV[:,0])
+
     print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{False}")
-    
+    print(f"    |           {tra.colorInfo.meanHSV}") 
+    print(f"    |           {tra.colorInfo.varHSV}") 
+    print(f"    |           {tra.colorInfo.stdDeviationHSV}") 
+    print(f"    |           {minH}") 
+    print(f"    |           {maxH}") 
     return False, Rejected()
     
         
 def getCornerProjections(env,i,j,shape):
     homography = env.homography
-    newA = np.matmul(homography,np.array([100*i+5,100*j+5,1]))
-    newB = np.matmul(homography,np.array([100*i+80-5,100*j+5,1]))
-    newC = np.matmul(homography,np.array([100*i+80-5,100*j+80-5,1]))
-    newD = np.matmul(homography,np.array([100*i+5,100*j+80-5,1]))
+    newA = np.matmul(homography,np.array([100*i+10,100*j+10,1]))
+    newB = np.matmul(homography,np.array([100*i+80-10,100*j+10,1]))
+    newC = np.matmul(homography,np.array([100*i+80-10,100*j+80-10,1]))
+    newD = np.matmul(homography,np.array([100*i+10,100*j+80-10,1]))
     
     corners = np.array([
         newA[:2]/newA[2],
