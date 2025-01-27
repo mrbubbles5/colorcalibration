@@ -8,16 +8,46 @@ import DirNav as DN
 import ReturningValues as RV
 
 
+
+def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, labels:list, results:list): 
+    for label in labels:
+        for result in results:
+            intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
+            labelArea = cv.contourArea(label)
+            resultBBArea = cv.contourArea(np.array(result.resultBB))
+            unionArea = labelArea + resultBBArea - intersectionArea
+            
+            if iou <= intersectionArea / unionArea:
+                truePositive.append((relResPath, label, result.resultBB))
+            elif 0 < intersectionArea / unionArea < iou:
+                falsePositive.append((relResPath, label, result.resultBB))            
+
+
+def evalRecall(relResPath, iou:float, truePositive:list, falseNegative:list, labels:list, results:list):
+    for result in results:
+        for label in labels:
+            intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
+            labelArea = cv.contourArea(label)
+            resultBBArea = cv.contourArea(np.array(result.resultBB))
+            unionArea = labelArea + resultBBArea - intersectionArea
+            
+            if iou <= intersectionArea / unionArea:
+                truePositive.append((relResPath, label, result.resultBB))
+                break
+        else: 
+            falseNegative.append((relResPath, label, result.resultBB))
+
+
 def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]): 
     amountLabels = 0
     resultDirectory = "../result"
     resultPaths = DN.getFileList(resultDirectory, "json")
     annotationDirectory = "../annotation"
     
-    truePositive = []
-    trueNegative = []
-    falsePositive = []
-    falseNegative = []
+    truePositivePrecision = []
+    falsePositivePrecision = []
+    truePositiveRecall = []
+    falseNegativeRecall = []
     
     for resultPath, resultName in resultPaths:
         relResPath = os.path.join(resultDirectory, resultPath, resultName)
@@ -34,38 +64,43 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
             labels = []
 
         results = [RV.Result(**result) for result in resultDict.get("results",[])]
-        amountLabels += len(labels)
+        amountOldTPP = len(truePositivePrecision)
+        amountOldFPP = len(falsePositivePrecision)
 
-        for result in results:
-            for label in labels:
-                intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
-                labelArea = cv.contourArea(label)
-                resultBBArea = cv.contourArea(np.array(result.resultBB))
-                unionArea = labelArea + resultBBArea - intersectionArea
-                
-                if iou <= intersectionArea / unionArea:
-                    truePositive.append((relResPath, label, result.resultBB))
-                    break
-                elif 0 < intersectionArea / unionArea < iou:
-                    falseNegative.append((relResPath, label, result.resultBB))
-                    break
-            else:
-                falsePositive.append((relResPath, [], result.resultBB))                 
+        
+        evalPrecision(relResPath, iou, truePositivePrecision, falsePositivePrecision, labels, results)
+        evalRecall(relResPath, iou, truePositiveRecall, falseNegativeRecall, labels, results)
+        
+        amountOldTPP = len(truePositivePrecision) - amountOldTPP
+        amountOldFPP = len(falsePositivePrecision) - amountOldFPP
+        
+        if len(labels)< amountOldTPP + amountOldFPP:
+            print(f"Precision: Found more TP and FP that labels in {resultJsonString}")
 
-    return (truePositive, trueNegative, falsePositive, falseNegative)
+    return (truePositivePrecision, falsePositivePrecision, truePositiveRecall, falseNegativeRecall)
 
 
 for iou in [0.2,0.5,0.75,0.9,0.95]:
     print(f"IOU - {iou}")
-    truePositive, _, falsePositive, falseNegative = evalResults(iou)
-    print(f"TP: {len(truePositive)}")
-    print(f"FP: {len(falsePositive)}")
-    print(f"FN: {len(falseNegative)}")
-    precision = len(truePositive)/(len(truePositive)+len(falseNegative)+len(falsePositive))
+    truePositivePrecision, falsePositivePrecision, truePositiveRecall, falseNegativeRecall = evalResults(iou)
+    precision = len(truePositivePrecision) / (len(truePositivePrecision) + len(falsePositivePrecision))
     print(f"Precision: {precision}")
-    recall = len(truePositive)/(len(truePositive)+len(falsePositive))
+    recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
     print(f"Recall: {recall}")
-    f1 = 2/(1/precision+1/recall)
-    print(f"F1: {f1}")
+    
+
+
+
+
+#    truePositive, _, falsePositive, falseNegative = evalResults(iou)
+#    print(f"TP: {len(truePositive)}")
+#    print(f"FP: {len(falsePositive)}")
+#    print(f"FN: {len(falseNegative)}")
+#    precision = len(truePositive)/(len(truePositive)+len(falseNegative)+len(falsePositive))
+#    print(f"Precision: {precision}")
+#    recall = len(truePositive)/(len(truePositive)+len(falsePositive))
+#    print(f"Recall: {recall}")
+#    f1 = 2/(1/precision+1/recall)
+#    print(f"F1: {f1}")
 
 
