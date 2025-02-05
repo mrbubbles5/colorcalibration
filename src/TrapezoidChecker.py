@@ -28,10 +28,19 @@ class ColorInf:
         self.stdDeviation = self.var**(1/2)
         self.median = np.median(colors, axis=0)
         self.max = np.max(colors, axis=0)
-        self.min = np.min(colors, axis=0)    
+        self.min = np.min(colors, axis=0)
+
+        N = len(colorsHSV)
+        rad = colorsHSV[1]*math.pi/180
+        hXMean = np.sum(np.cos(rad)) / N
+        hYMean = np.sum(np.sin(rad)) / N
+        meanRad = np.arctan(hYMean/hXMean) if hXMean>=0 else np.arctan(hYMean/hXMean) + math.pi
+        R = math.sqrt(hXMean**2 + hYMean**2) 
+        sdtDH = math.sqrt(-2*np.log(R))
+
         self.meanHSV = np.sum(colorsHSV, axis=0)/len(colorsHSV)
         self.varHSV = np.sum((colorsHSV - self.meanHSV)**2,axis=0)/len(colorsHSV)
-        self.stdDeviationHSV = self.varHSV**(1/2)
+        self.stdDeviationHSV = np.append(sdtDH,(self.varHSV**(1/2))[1:])
 
 
 class Measure:
@@ -168,7 +177,6 @@ class Environment:
 
     def addElement(self,i,j,ele):
         if not 0<=i<len(self.cellConstruct) or not 0<=j<len(self.cellConstruct[0]):
-            #print(f"WARNING: tried access to cells with indices i: {i} and j: {j}")
             return
         if ele is None:
             if isinstance(self.cellConstruct[i][j], Maybe):
@@ -346,21 +354,6 @@ class Environment:
         
    
     def truncateCellConstruct(self):
-#        horizontal = self.deltaLeft + 1 + self.deltaRight
-#        horizontalGap = 6 - horizontal
-#        vertical = self.deltaUp + 1 + self.deltaDown
-#        verticalGap = 6 - vertical
-#
-#        if horizontalGap in [0,1]:
-#            verticalGap = 4 - vertical
-#        elif verticalGap in [0,1]:
-#            horizontalGap = 4 - horizontal
-#
-#        deltaUp = self.deltaUp + verticalGap
-#        deltaDown = self.deltaDown + verticalGap
-#        deltaLeft = self.deltaLeft + horizontalGap
-#        deltaRight = self.deltaRight + horizontalGap
-
         self.cellConstruct = np.array(self.cellConstruct)[
             self.startPoint[1] - self.deltaUp : self.startPoint[1] + self.deltaDown + 1, 
             self.startPoint[0] - self.deltaLeft : self.startPoint[0] + self.deltaRight + 1]    
@@ -456,7 +449,6 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
             for p in projections:
                     [i,j,projection] = p   
                     if not (0<=x+i<len(env.cellConstruct) and 0<=y+j<len(env.cellConstruct[0])):
-                        #print("    > WARNING: tried to access out of bound cells")
                         return
                     if isinstance(env.cellConstruct[x+i][y+j],TrapezoidComponent):
                         continue
@@ -465,7 +457,6 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                         if not (neighbour.isRegistered or neighbour.isStart):
                             if includesPoint(neighbour, projection[0]):
                                 if 0.8<tra.area/neighbour.area<1.2:    
-                                    #cv.drawContours(img,np.array([[projection,tra.center]]),-1,env.color,1)
                                     findNeighboursTC(img,env, x+i, y+j, neighbour, neighbours)
                                     break
                     else:
@@ -517,19 +508,9 @@ def findHomography(env):
     dstCoords_deltaToB = np.array([tra.center[0] + tra.measure.deltaToB for tra in dstTrapezoids])
     dstCoords_deltaToC = np.array([tra.center[0] + tra.measure.deltaToC for tra in dstTrapezoids])
     dstCoords_deltaToD = np.array([tra.center[0] + tra.measure.deltaToD for tra in dstTrapezoids])
-    srcCoords = np.array([[
-        [100*p[0]+40,100*p[1]+40],
-        #[100*p[0],100*p[1]],
-        #[100*p[0]+80,100*p[1]],
-        #[100*p[0]+80,100*p[1]+80],
-        #[100*p[0],100*p[1]+80]
-        ] for p in srcCoords]).reshape((-1,2))
+    srcCoords = np.array([[[100*p[0]+40,100*p[1]+40],] for p in srcCoords]).reshape((-1,2))
     dstCoords = np.array([
         dstCoords_center.reshape((-1,2)),
-        #dstCoords_deltaToA.reshape((-1,2)), 
-        #dstCoords_deltaToB.reshape((-1,2)), 
-        #dstCoords_deltaToC.reshape((-1,2)), 
-        #dstCoords_deltaToD.reshape((-1,2))
         ]).transpose(1,0,2).reshape((-1,2))
     homography, val = cv.findHomography(srcCoords,dstCoords)
 
@@ -573,27 +554,16 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
     tra.measure.setColorNormThreshold(colors)
     tra.setColorInfo(ColorInf(colors, colorsHSV))
 
-    if np.all(np.all(tra.colorInfo.stdDeviationHSV <= env.meanStandardDeviationHSV, axis=0)):
+    if np.all(np.all(tra.colorInfo.stdDeviationHSV <= env.meanStandardDeviationHSV + env.meanStandardDeviationHSV * 0.1, axis=0)):
         print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, in environment std dev")
         tra.isMean = True 
-        return True, tra
-    elif tra.colorInfo.stdDeviationHSV[0] > env.meanStandardDeviationHSV[0] and np.all(np.all(tra.colorInfo.stdDeviationHSV[1:] <= env.meanStandardDeviationHSV[1:], axis=0)):
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, saturation and value in environment std dev")
-        return True, tra
-        
-    elif tra.colorInfo.stdDeviationHSV[0] < env.meanStandardDeviationHSV[0]:
-        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, hue in environment std dev")
         return True, tra
 
     minH = np.min(tra.colorInfo.colorsHSV[:,0])
     maxH = np.max(tra.colorInfo.colorsHSV[:,0])
 
     print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{False}")
-    print(f"    |           {tra.colorInfo.meanHSV}") 
-    print(f"    |           {tra.colorInfo.varHSV}") 
-    print(f"    |           {tra.colorInfo.stdDeviationHSV}") 
-    print(f"    |           {minH}") 
-    print(f"    |           {maxH}") 
+
     return False, Rejected()
     
         
