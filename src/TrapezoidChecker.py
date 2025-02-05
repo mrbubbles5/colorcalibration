@@ -31,7 +31,7 @@ class ColorInf:
         self.min = np.min(colors, axis=0)
 
         N = len(colorsHSV)
-        hues = colorsHSV[:,0]
+        hues = 2 * colorsHSV[:,0]
         rad = np.radians(hues)
         hXMean = np.mean(np.cos(rad))
         hYMean = np.mean(np.sin(rad))
@@ -557,6 +557,11 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
 
     if np.all(np.all(tra.colorInfo.stdDeviationHSV <= env.meanStandardDeviationHSV + env.meanStandardDeviationHSV * 0.1, axis=0)):
         print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, in environment std dev")
+        tra.isMean = True 
+        return True, tra
+
+    if np.all(np.all(tra.colorInfo.stdDeviationHSV[1:] <= env.meanStandardDeviationHSV[1:] + env.meanStandardDeviationHSV[1:] * 0.1, axis=0)):
+        print(f"    |   {x}\t{y}\t{tra.colorInfo.stdDeviationHSV}\t=>\t{True}, s,v in environment std dev")
         tra.isMean = True 
         return True, tra
 
