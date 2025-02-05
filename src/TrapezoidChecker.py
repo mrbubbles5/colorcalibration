@@ -31,12 +31,13 @@ class ColorInf:
         self.min = np.min(colors, axis=0)
 
         N = len(colorsHSV)
-        rad = colorsHSV[1]*math.pi/180
-        hXMean = np.sum(np.cos(rad)) / N
-        hYMean = np.sum(np.sin(rad)) / N
-        meanRad = np.arctan(hYMean/hXMean) if hXMean>=0 else np.arctan(hYMean/hXMean) + math.pi
-        R = math.sqrt(hXMean**2 + hYMean**2) 
-        sdtDH = math.sqrt(-2*np.log(R))
+        hues = colorsHSV[:,0]
+        rad = np.radians(hues)
+        hXMean = np.mean(np.cos(rad))
+        hYMean = np.mean(np.sin(rad))
+        meanRad = np.arctan2(hYMean,hXMean)# if hXMean>=0 else np.arctan(hYMean/hXMean) + np.pi
+        R = np.sqrt(hXMean**2 + hYMean**2) 
+        sdtDH = np.sqrt(-2*np.log(R)) if R>0 else 0
 
         self.meanHSV = np.sum(colorsHSV, axis=0)/len(colorsHSV)
         self.varHSV = np.sum((colorsHSV - self.meanHSV)**2,axis=0)/len(colorsHSV)
