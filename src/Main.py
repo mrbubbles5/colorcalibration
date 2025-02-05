@@ -141,6 +141,7 @@ for (path, annotationName) in annotations:
                 env.setMaxStandardDeviation()
                 env.setMinStandardDeviation()
                 env.setMeanStandardDeviationHSV()
+                env.truncateCellConstruct()
                 print(f"    |> Environment {env}")
                 print("    |-----")
                 print(env.toStr())
@@ -165,9 +166,7 @@ for (path, annotationName) in annotations:
                 print(f"    |   {env.minStandardDeviation}")
                 print("    |")
 
-                env.evaluateMaybeCells(bilateralFiltered, hsv)
-                print(env.toStr())
-                
+                env.evaluateMaybeCells(bilateralFiltered, hsv)                
                 env.setBoundingBox()
 
                 print("    |> Environment bounding box")
