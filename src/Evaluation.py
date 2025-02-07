@@ -9,8 +9,10 @@ import ReturningValues as RV
 
 
 
-def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, labels:list, results:list): 
+def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, falseNegative:list, labels:list, results:list): 
     for label in labels:
+        isHit = False
+
         for result in results:
             intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
             labelArea = cv.contourArea(label)
@@ -18,10 +20,20 @@ def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, 
             unionArea = labelArea + resultBBArea - intersectionArea
             
             if iou <= intersectionArea / unionArea:
-                truePositive.append((relResPath, label, result.resultBB))
-            elif 0 < intersectionArea / unionArea < iou:
-                falsePositive.append((relResPath, label, result.resultBB))            
+                if isHit:
+                    print("Ground truth already hit")
 
+                truePositive.append((relResPath, label, result.resultBB))
+                isHit = True
+            elif 0 < intersectionArea / unionArea < iou:
+                if isHit:
+                    print("Ground truth already hit")
+                
+                falsePositive.append((relResPath, label, result.resultBB))            
+                isHit = True
+
+        if not isHit:
+            falseNegative.append((relResPath, label, np.array([])))
 
 def evalRecall(relResPath, iou:float, truePositive:list, falseNegative:list, labels:list, results:list):
     for result in results:
@@ -46,6 +58,7 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
     
     truePositivePrecision = []
     falsePositivePrecision = []
+    falseNegativePrecision = []
     truePositiveRecall = []
     falseNegativeRecall = []
     
@@ -68,7 +81,7 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
         amountOldFPP = len(falsePositivePrecision)
 
         
-        evalPrecision(relResPath, iou, truePositivePrecision, falsePositivePrecision, labels, results)
+        evalPrecision(relResPath, iou, truePositivePrecision, falsePositivePrecision, falseNegativePrecision, labels, results)
         evalRecall(relResPath, iou, truePositiveRecall, falseNegativeRecall, labels, results)
         
         amountOldTPP = len(truePositivePrecision) - amountOldTPP
@@ -77,16 +90,24 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
         if len(labels)< amountOldTPP + amountOldFPP:
             print(f"Precision: Found more TP and FP that labels in {resultJsonString}")
 
-    return (truePositivePrecision, falsePositivePrecision, truePositiveRecall, falseNegativeRecall)
+    return (truePositivePrecision, falsePositivePrecision, falseNegativePrecision, truePositiveRecall, falseNegativeRecall)
 
-
-for iou in [0.2,0.5,0.75,0.9,0.95]:
+lView = {}
+rView = {}
+thresholds = [0.2,0.5,0.75,0.9,0.95] 
+for iou in thresholds:
     print(f"IOU - {iou}")
-    truePositivePrecision, falsePositivePrecision, truePositiveRecall, falseNegativeRecall = evalResults(iou)
+    truePositivePrecision, falsePositivePrecision, falseNegativePrecision, truePositiveRecall, falseNegativeRecall = evalResults(iou)
+    
+    lView[iou] = [truePositivePrecision, falsePositivePrecision, falseNegativePrecision]
+    rView[iou] = [truePositiveRecall, falseNegativeRecall]
+
     precision = len(truePositivePrecision) / (len(truePositivePrecision) + len(falsePositivePrecision))
     print(f"Precision: {precision}")
-    recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
+    recall = len(truePositivePrecision) / (len(truePositivePrecision) + len(falseNegativePrecision))
     print(f"Recall: {recall}")
+    recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
+    print(f"Recall result view: {recall}")
     
 
 
