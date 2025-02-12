@@ -19,6 +19,7 @@ import numpy as np
 
 import Component as C
 import DirNav as DN 
+import Interface as I
 import ReturningValues as RV
 import TrapezoidChecker as TC
     
@@ -36,17 +37,21 @@ class Encoder(json.JSONEncoder):
 
         return super().default(obj)
 
-relAnnotationPath = "../annotation/"
-relResDir = "../result/" 
-tarDir = relAnnotationPath
-annotations = DN.getFileList(relAnnotationPath, "jpg")
+resultsPath, sourcePath, sigmaSpace, sigmaColor, blockSize, atConstant = I.processArgs(sys.argv)
+
+
+
+#sourcePath = "../annotation/"
+#resultsPath = "../result/" 
+
+annotations = DN.getFileList(sourcePath, "jpg")
 
 for (path, annotationName) in annotations:
     anNSplit = annotationName.split(".")[:-1]
     pictureAName = ".".join(anNSplit)
     jpgPictureName = pictureAName + ".jpg"
-    picturename = os.path.join(relAnnotationPath,path,jpgPictureName)
-    resultPath = os.path.join(relResDir,path)
+    picturename = os.path.join(sourcePath,path,jpgPictureName)
+    resultPath = os.path.join(resultsPath,path)
     
     if not DN.fileExists(resultPath, ""): 
         os.makedirs(resultPath)
@@ -62,14 +67,14 @@ for (path, annotationName) in annotations:
     picturename = picturename.split('.')[0]
     inputImage = cv.imread(filename)
     originalImage = inputImage.copy()
-    bilateralFiltered = cv.bilateralFilter(originalImage, 5, 50, 5)
+    bilateralFiltered = cv.bilateralFilter(originalImage, 5, sigmaColor, sigmaSpace) #50 5
     hsv = cv.cvtColor(bilateralFiltered,cv.COLOR_BGR2HSV)
     grayScale = cv.cvtColor(bilateralFiltered,cv.COLOR_BGR2GRAY)    
     
     start = time.time() 
     
     shape = inputImage.shape
-    adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,11,1)    
+    adaptiveThresholdImg = cv.adaptiveThreshold(grayScale,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY,blockSize,atConstant) # 11 1   
     shapes, componentImg = C.collectRelevantComponentsAndBorders(adaptiveThresholdImg, 0.4)   
     
     print("    > collected all relevant components")
@@ -182,36 +187,36 @@ for (path, annotationName) in annotations:
 
 
     for env in sets:
-        if not env.homography is None:
-            for i in range(len(env.cellConstruct)):
-                for j in range(len(env.cellConstruct[i])):
-                    ele = env.cellConstruct[i][j]
-
-                    if isinstance(ele, TC.TrapezoidComponent):
-                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
-                        pA = (pA[:2]/pA[2]).reshape((1,2))
-                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
-                        pB = (pB[:2]/pB[2]).reshape((1,2))
-                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
-                        pC = (pC[:2]/pC[2]).reshape((1,2))
-                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
-                        pD = (pD[:2]/pD[2]).reshape((1,2))
-                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
-    
-                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
-                        cv.drawContours(originalImage, [ele.corners], -1, (0,255,255), 1)
-                    else:
-                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
-                        pA = (pA[:2]/pA[2]).reshape((1,2))
-                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
-                        pB = (pB[:2]/pB[2]).reshape((1,2))
-                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
-                        pC = (pC[:2]/pC[2]).reshape((1,2))
-                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
-                        pD = (pD[:2]/pD[2]).reshape((1,2))
-                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
-    
-                        cv.drawContours(originalImage, [corners], -1, (0,255,0), 1)
+#        if not env.homography is None:
+#            for i in range(len(env.cellConstruct)):
+#                for j in range(len(env.cellConstruct[i])):
+#                    ele = env.cellConstruct[i][j]
+#
+#                    if isinstance(ele, TC.TrapezoidComponent):
+#                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
+#                        pA = (pA[:2]/pA[2]).reshape((1,2))
+#                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
+#                        pB = (pB[:2]/pB[2]).reshape((1,2))
+#                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
+#                        pC = (pC[:2]/pC[2]).reshape((1,2))
+#                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
+#                        pD = (pD[:2]/pD[2]).reshape((1,2))
+#                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
+#    
+#                        cv.drawContours(originalImage, [corners], -1, (0,0,0), 1)
+#                        cv.drawContours(originalImage, [ele.corners], -1, (0,255,255), 1)
+#                    else:
+#                        pA = np.matmul(env.homography,np.array([100*i+10,100*j+10,1]))
+#                        pA = (pA[:2]/pA[2]).reshape((1,2))
+#                        pB = np.matmul(env.homography,np.array([100*i-10 + 80,100*j+10,1]))
+#                        pB = (pB[:2]/pB[2]).reshape((1,2))
+#                        pC = np.matmul(env.homography,np.array([100*i-10+ 80,100*j-10 + 80,1]))
+#                        pC = (pC[:2]/pC[2]).reshape((1,2))
+#                        pD = np.matmul(env.homography,np.array([100*i+10,100*j-10 + 80,1]))
+#                        pD = (pD[:2]/pD[2]).reshape((1,2))
+#                        corners = np.array([pA,pB,pC,pD]).reshape((4,2)).astype(np.int64)
+#    
+#                        cv.drawContours(originalImage, [corners], -1, (0,255,0), 1)
         
         innerBoxes = env.getAllTrapezoids() 
         boxResults.append(RV.Result(env.boundingBox, innerBoxes, len(innerBoxes)))
@@ -222,7 +227,7 @@ for (path, annotationName) in annotations:
     results.close()
     stop = time.time()
       
-    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
-    print(f"    > processed {os.path.join(tarDir,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')
+    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+    print(f"    > processed {os.path.join(sourcePath,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
    
