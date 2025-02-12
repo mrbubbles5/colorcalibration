@@ -179,7 +179,7 @@ for (path, annotationName) in annotations:
                 print(f"    |   {boundingBox}") 
                 print("    |-----")
                 
-                if ((env.deltaLeft + 1 + env.deltaRight)<=3 or (env.deltaUp + 1 + env.deltaDown)<=3) and (env.deltaLeft + 1 + env.deltaRight)*(env.deltaUp + 1 + env.deltaDown)<=6:
+                if ((env.deltaLeft + 1 + env.deltaRight)<=3 or (env.deltaUp + 1 + env.deltaDown)<=3) and env.foundTrapezoids+env.foundProjectedTrapezoids<=6:
                     continue
                 if isinstance(env.homography, np.ndarray):
                     sets.append(env)
@@ -227,7 +227,7 @@ for (path, annotationName) in annotations:
     results.close()
     stop = time.time()
       
-    #cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
+#    cv.imwrite(os.path.join(resultPath,pictureAName + ".png"), originalImage)
     print(f"    > processed {os.path.join(sourcePath,path,pictureAName+'.png')}")# + tarDir + picturename + '.jpg')
     print(f"     -> in {stop - start} s")
    

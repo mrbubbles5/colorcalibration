@@ -30,13 +30,12 @@ class ColorInf:
         self.max = np.max(colors, axis=0)
         self.min = np.min(colors, axis=0)
 
-        N = len(colorsHSV)
         hues = 2 * colorsHSV[:,0]
         rad = np.radians(hues)
         hXMean = np.mean(np.cos(rad))
         hYMean = np.mean(np.sin(rad))
-        meanRad = np.arctan2(hYMean,hXMean)# if hXMean>=0 else np.arctan(hYMean/hXMean) + np.pi
-        R = np.sqrt(hXMean**2 + hYMean**2) 
+        R_d = np.sqrt(hXMean**2 + hYMean**2) 
+        R = R_d if R_d<=1 else 1
         sdtDH = np.sqrt(-2*np.log(R)) if R>0 else 0
 
         self.meanHSV = np.sum(colorsHSV, axis=0)/len(colorsHSV)
@@ -179,24 +178,26 @@ class Environment:
     def addElement(self,i,j,ele):
         if not 0<=i<len(self.cellConstruct) or not 0<=j<len(self.cellConstruct[0]):
             return
+        current = self.cellConstruct[i][j]
+
         if ele is None:
-            if isinstance(self.cellConstruct[i][j], Maybe):
+            if isinstance(current, Maybe):
                 return
-            elif isinstance(self.cellConstruct[i][j], Empty):
+            elif isinstance(current, Empty):
                 self.cellConstruct[i][j] = Maybe()
                 return
-        elif isinstance(ele,TrapezoidComponent):
-            if not isinstance(self.cellConstruct[i][j], TrapezoidComponent):
-                 ele.isRegistered = True
-                 ele.measure.orderMeasure(self.measure)
-                 self.cellConstruct[i][j] = ele
-                 self.foundTrapezoids += 1
         elif isinstance(ele, ProjectedTrapezoidComponent):
-            if not isinstance(self.cellConstruct[i][j], ProjectedTrapezoidComponent):
+            if not isinstance(current, ProjectedTrapezoidComponent):
                 ele.isRegistered = True
                 ele.measure.orderMeasure(self.measure)
                 self.cellConstruct[i][j] = ele
                 self.foundProjectedTrapezoids += 1
+        elif isinstance(ele,TrapezoidComponent):
+            if not isinstance(current, TrapezoidComponent):
+                 ele.isRegistered = True
+                 ele.measure.orderMeasure(self.measure)
+                 self.cellConstruct[i][j] = ele
+                 self.foundTrapezoids += 1
         elif isinstance(ele, Rejected):
             self.cellConstruct[i][j] = ele
                 
