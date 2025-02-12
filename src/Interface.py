@@ -7,9 +7,8 @@ def processArgs(args):
     atConstant = 1
     
     truncatedArgs = args[1:]
-
-    for i in range(len(truncatedArgs)):
-        print(truncatedArgs[i])
+    i = 0
+    while i < len(truncatedArgs):
         if truncatedArgs[i]=='-h':
             print("""Here are the possible arguments to provide.\n
 If there is no argument or some are missing there are fallback values.\n
@@ -42,7 +41,7 @@ If there is no argument or some are missing there are fallback values.\n
         else:
             print("Please provide valid arguments. Call -h for help. Falling back to default values")
             break    
-        i += 1
+        i += 2
     return (destination, source, sigmaSpace, sigmaColor, blockSize, atConstant)
 
 
