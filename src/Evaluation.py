@@ -2,6 +2,7 @@ import json
 import os
 
 import cv2 as cv
+import matplotlib.pyplot as plt
 import numpy as np
 
 import DirNav as DN
@@ -50,9 +51,8 @@ def evalRecall(relResPath, iou:float, truePositive:list, falseNegative:list, lab
             falseNegative.append((relResPath, label, result.resultBB))
 
 
-def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]): 
+def evalResults(iou:float, resultDirectory:str) -> (list[str],list[str],list[str],list[str]): 
     amountLabels = 0
-    resultDirectory = "../result"
     resultPaths = DN.getFileList(resultDirectory, "json")
     annotationDirectory = "../annotation"
     
@@ -82,7 +82,7 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
 
         
         evalPrecision(relResPath, iou, truePositivePrecision, falsePositivePrecision, falseNegativePrecision, labels, results)
-        evalRecall(relResPath, iou, truePositiveRecall, falseNegativeRecall, labels, results)
+        #evalRecall(relResPath, iou, truePositiveRecall, falseNegativeRecall, labels, results)
         
         amountOldTPP = len(truePositivePrecision) - amountOldTPP
         amountOldFPP = len(falsePositivePrecision) - amountOldFPP
@@ -90,25 +90,82 @@ def evalResults(iou:float) -> (list[str],list[str],list[str],list[str]):
         if len(labels)< amountOldTPP + amountOldFPP:
             print(f"Precision: Found more TP and FP that labels in {resultJsonString}")
 
-    return (truePositivePrecision, falsePositivePrecision, falseNegativePrecision, truePositiveRecall, falseNegativeRecall)
+    return (truePositivePrecision, falsePositivePrecision, falseNegativePrecision)#, truePositiveRecall, falseNegativeRecall)
 
-lView = {}
-rView = {}
-thresholds = [0.2,0.5,0.75,0.9,0.95] 
-for iou in thresholds:
-    print(f"IOU - {iou}")
-    truePositivePrecision, falsePositivePrecision, falseNegativePrecision, truePositiveRecall, falseNegativeRecall = evalResults(iou)
-    
-    lView[iou] = [truePositivePrecision, falsePositivePrecision, falseNegativePrecision]
-    rView[iou] = [truePositiveRecall, falseNegativeRecall]
 
-    precision = len(truePositivePrecision) / (len(truePositivePrecision) + len(falsePositivePrecision))
-    print(f"Precision: {precision}")
-    recall = len(truePositivePrecision) / (len(truePositivePrecision) + len(falseNegativePrecision))
-    print(f"Recall: {recall}")
-    recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
-    print(f"Recall result view: {recall}")
+def evalResultDir(resultDir:str, thresholds:list[int]):
+    lView = {}
+    rView = {}
+    precisions = []
+    recalls = []
+
+    for iou in thresholds:
+        print(f"IOU - {iou}")
+        #truePositivePrecision, falsePositivePrecision, falseNegativePrecision, truePositiveRecall, falseNegativeRecall = evalResults(iou, resultDir)
+        truePositivePrecision, falsePositivePrecision, falseNegativePrecision = evalResults(iou, resultDir)
+        
+        lView[iou] = [truePositivePrecision, falsePositivePrecision, falseNegativePrecision]
+        rView[iou] = [truePositiveRecall, falseNegativeRecall]
     
+        precision = len(truePositivePrecision) / (len(truePositivePrecision) + len(falsePositivePrecision))
+        print(f"Precision: {precision}")
+        recall = len(truePositivePrecision) / (len(truePositivePrecision) + len(falseNegativePrecision))
+        print(f"Recall: {recall}")
+        precisions.append(precision)
+        recalls.append(recall)
+
+    return (precisions, recalls)
+        #recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
+        #print(f"Recall result view: {recall}")
+        
+
+thresholds = [0.2,0.5,0.75,0.9,0.95]
+
+resultBlockSize3 = "../resultBlockSize3"
+resultBlockSize7 = "../resultBlockSize7"
+resultBlockSize11 = "../resultBlockSize11"
+resultBlockSize15 = "../resultBlockSize15"
+resultBlockSize17 = "../resultBlockSize17"
+resultBlockSize21 = "../resultBlockSize21"
+resultBlockSize25 = "../resultBlockSize25"
+resultBlockSize29 = "../resultBlockSize29"
+
+rBS3_Precisions, rBS3_Recalls = evalResultDir(resultBlockSize3)
+rBS7_Precisions, rBS7_Recalls = evalResultDir(resultBlockSize7)
+rBS11_Precisions, rBS11_Recalls = evalResultDir(resultBlockSize11)
+rBS15_Precisions, rBS15_Recalls = evalResultDir(resultBlockSize15)
+rBS17_Precisions, rBS17_Recalls = evalResultDir(resultBlockSize17)
+rBS21_Precisions, rBS21_Recalls = evalResultDir(resultBlockSize21)
+rBS25_Precisions, rBS25_Recalls = evalResultDir(resultBlockSize25)
+rBS29_Precisions, rBS29_Recalls = evalResultDir(resultBlockSize29)
+
+
+fig, ax = plt.subplots(figsize=(6,6))
+ax.plot(IOU,rBS3_Precisions, '-o', label="Blocksize=3")
+ax.plot(IOU,rBS7_Precisions, '-o', label="Blocksize=7")
+ax.plot(IOU,rBS11_Precisions, '-o', label="Blocksize=11")
+ax.plot(IOU,rBS15_Precisions, '-o', label="Blocksize=15")
+ax.plot(IOU,rBS17_Precisions, '-o', label="Blocksize=17")
+ax.plot(IOU,rBS21_Precisions, '-o', label="Blocksize=21")
+ax.plot(IOU,rBS25_Precisions, '-o', label="Blocksize=25")
+ax.plot(IOU,rBS29_Precisions, '-o', label="Blocksize=29")
+
+plt.savefig("BlockSizeComparison.png")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
