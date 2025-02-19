@@ -23,6 +23,13 @@ loadPackage:
 	    conda install -y -n colorcalibration -c conda-forge opencv=4.10;\
 	fi
 	echo "Environment colorcalibration is ready with cv2 installed."
+	if conda list | grep -q "^matplotlib\s"; then\
+	    echo "matplotlib (matplotlib) is already installed in colorcalibration.";\
+	else\
+	    echo "Installing matplotlib (matplotlib) in colorcalibration.";\
+	    conda install -y -n colorcalibration -c conda-forge matplotlib;\
+	fi
+	echo "Environment colorcalibration is ready with matplotlib installed."
 
 run:
 	#make compilePythonBin    
