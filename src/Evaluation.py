@@ -117,156 +117,235 @@ def evalResultDir(resultDir:str, thresholds:list[int]):
     return (precisions, recalls)
         #recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
         #print(f"Recall result view: {recall}")
-        
-
-thresholds = [0.2,0.5,0.75,0.9,0.95]
-
-resultBlockSize3 = "../resultBlockSize3"
-resultBlockSize7 = "../resultBlockSize7"
-resultBlockSize11 = "../resultBlockSize11"
-resultBlockSize15 = "../resultBlockSize15"
-resultBlockSize17 = "../resultBlockSize17"
-resultBlockSize21 = "../resultBlockSize21"
-resultBlockSize25 = "../resultBlockSize25"
-resultBlockSize29 = "../resultBlockSize29"
-
-rBS3_Precisions, rBS3_Recalls = evalResultDir(resultBlockSize3, thresholds)
-rBS7_Precisions, rBS7_Recalls = evalResultDir(resultBlockSize7, thresholds)
-rBS11_Precisions, rBS11_Recalls = evalResultDir(resultBlockSize11, thresholds)
-rBS15_Precisions, rBS15_Recalls = evalResultDir(resultBlockSize15, thresholds)
-rBS17_Precisions, rBS17_Recalls = evalResultDir(resultBlockSize17, thresholds)
-rBS21_Precisions, rBS21_Recalls = evalResultDir(resultBlockSize21, thresholds)
-rBS25_Precisions, rBS25_Recalls = evalResultDir(resultBlockSize25, thresholds)
-rBS29_Precisions, rBS29_Recalls = evalResultDir(resultBlockSize29, thresholds)
 
 
-figBS, axBS = plt.subplots(figsize=(6,6))
-axBS.plot(thresholds,rBS3_Precisions, '-o', label="Blocksize=3")
-axBS.plot(thresholds,rBS7_Precisions, '-o', label="Blocksize=7")
-axBS.plot(thresholds,rBS11_Precisions, '-o', label="Blocksize=11")
-axBS.plot(thresholds,rBS15_Precisions, '-o', label="Blocksize=15")
-axBS.plot(thresholds,rBS17_Precisions, '-o', label="Blocksize=17")
-axBS.plot(thresholds,rBS21_Precisions, '-o', label="Blocksize=21")
-axBS.plot(thresholds,rBS25_Precisions, '-o', label="Blocksize=25")
-axBS.plot(thresholds,rBS29_Precisions, '-o', label="Blocksize=29")
 
-figBS.savefig("BlockSizeComparison.png")
+# Function to evaluate results and compute F1-score
+def evaluate_results(thresholds, param_list, param_name, filename):
+    precisions = []
+    recalls = []
+    f1_scores = []
 
+    # Loop through each parameter and get precision-recall values
+    for value in param_list:
+        result_dir = f"../result{param_name}{value}"
+        precision, recall = evalResultDir(result_dir, thresholds)
+        precisions.append(precision)
+        recalls.append(recall)
 
-resultThresholdConstant1 = "../resultThresholdConstant1"
-resultThresholdConstant2 = "../resultThresholdConstant2"
-resultThresholdConstant3 = "../resultThresholdConstant3"
-resultThresholdConstant5 = "../resultThresholdConstant5"
-resultThresholdConstant6 = "../resultThresholdConstant6"
-resultThresholdConstant7 = "../resultThresholdConstant7"
-resultThresholdConstant8 = "../resultThresholdConstant8"
-resultThresholdConstant10 = "../resultThresholdConstant10"
+        # Compute F1-score for each threshold
+        f1 = [2 * (p * r) / (p + r) if (p + r) > 0 else 0 for p, r in zip(precision, recall)]
+        f1_scores.append(f1)
 
-rTC1_Precisions, rTC1_Recalls = evalResultDir(resultThresholdConstant1, thresholds)
-rTC2_Precisions, rTC2_Recalls = evalResultDir(resultThresholdConstant2, thresholds)
-rTC3_Precisions, rTC3_Recalls = evalResultDir(resultThresholdConstant3, thresholds)
-rTC5_Precisions, rTC5_Recalls = evalResultDir(resultThresholdConstant5, thresholds)
-rTC6_Precisions, rTC6_Recalls = evalResultDir(resultThresholdConstant6, thresholds)
-rTC7_Precisions, rTC7_Recalls = evalResultDir(resultThresholdConstant7, thresholds)
-rTC8_Precisions, rTC8_Recalls = evalResultDir(resultThresholdConstant8, thresholds)
-rTC10_Precisions, rTC10_Recalls = evalResultDir(resultThresholdConstant10, thresholds)
+    # Create subplots for Precision and Recall
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
 
-figTC, axTC = plt.subplots(figsize=(6,6))
-axTC.plot(thresholds,rTC1_Precisions, '-o', label="ThresholdConstant=1")
-axTC.plot(thresholds,rTC2_Precisions, '-o', label="ThresholdConstant=2")
-axTC.plot(thresholds,rTC3_Precisions, '-o', label="ThresholdConstant=3")
-axTC.plot(thresholds,rTC5_Precisions, '-o', label="ThresholdConstant=5")
-axTC.plot(thresholds,rTC6_Precisions, '-o', label="ThresholdConstant=6")
-axTC.plot(thresholds,rTC7_Precisions, '-o', label="ThresholdConstant=7")
-axTC.plot(thresholds,rTC8_Precisions, '-o', label="ThresholdConstant=8")
-axTC.plot(thresholds,rTC10_Precisions, '-o', label="ThresholdConstant=10")
+    # Plot Precision
+    for i, value in enumerate(param_list):
+        ax[0].plot(thresholds, precisions[i], marker='o', linestyle='-', label=f"{param_name}={value}")
+    ax[0].set_xlabel("IOU")
+    ax[0].set_ylabel("Precision")
+    ax[0].set_title(f"Precision over IOU ({param_name})")
+    ax[0].legend(loc="lower left")
+    ax[0].grid(True)
 
-figSC.savefig("ThresholdConstantComparison.png")
-10 30 50 70 100 120 140 160
+    # Plot Recall
+    for i, value in enumerate(param_list):
+        ax[1].plot(thresholds, recalls[i], marker='s', linestyle='--', label=f"{param_name}={value}")
+    ax[1].set_xlabel("IOU")
+    ax[1].set_ylabel("Recall")
+    ax[1].set_title(f"Recall over IOU ({param_name})")
+    ax[1].legend(loc="lower left")
+    ax[1].grid(True)
 
-resultSigmaColor10 = "../resultSigmaColor10"
-resultSigmaColor30 = "../resultSigmaColor30"
-resultSigmaColor50 = "../resultSigmaColor50"
-resultSigmaColor70 = "../resultSigmaColor70"
-resultSigmaColor100 = "../resultSigmaColor100"
-resultSigmaColor120 = "../resultSigmaColor120"
-resultSigmaColor140 = "../resultSigmaColor140"
-resultSigmaColor160 = "../resultSigmaColor160"
+    # Save figure
+    plt.tight_layout()
+    plt.savefig(f"{filename}.png", dpi=300)
+    plt.show()
 
-rSC10_Precisions, rSC10_Recalls = evalResultDir(resultSigmaColor10, thresholds)
-rSC30_Precisions, rSC30_Recalls = evalResultDir(resultSigmaColor30, thresholds)
-rSC50_Precisions, rSC50_Recalls = evalResultDir(resultSigmaColor50, thresholds)
-rSC70_Precisions, rSC70_Recalls = evalResultDir(resultSigmaColor70, thresholds)
-rSC100_Precisions, rSC100_Recalls = evalResultDir(resultSigmaColor100, thresholds)
-rSC120_Precisions, rSC120_Recalls = evalResultDir(resultSigmaColor120, thresholds)
-rSC140_Precisions, rSC140_Recalls = evalResultDir(resultSigmaColor140, thresholds)
-rSC160_Precisions, rSC160_Recalls = evalResultDir(resultSigmaColor160, thresholds)
+    # F1-Score Figure
+    fig_f1, ax_f1 = plt.subplots(figsize=(7, 6))
 
-figSC, axSC = plt.subplots(figsize=(6,6))
-axSC.plot(thresholds,rSC10_Precisions, '-o', label="SigmaColor=10")
-axSC.plot(thresholds,rSC30_Precisions, '-o', label="SigmaColor=30")
-axSC.plot(thresholds,rSC50_Precisions, '-o', label="SigmaColor=50")
-axSC.plot(thresholds,rSC70_Precisions, '-o', label="SigmaColor=70")
-axSC.plot(thresholds,rSC100_Precisions, '-o', label="SigmaColor=100")
-axSC.plot(thresholds,rSC120_Precisions, '-o', label="SigmaColor=120")
-axSC.plot(thresholds,rSC140_Precisions, '-o', label="SigmaColor=140")
-axSC.plot(thresholds,rSC160_Precisions, '-o', label="SigmaColor=160")
+    for i, value in enumerate(param_list):
+        ax_f1.plot(thresholds, f1_scores[i], marker='D', linestyle='-', label=f"{param_name}={value}")
 
-figSC.savefig("SigmaColorComparison.png")
+    ax_f1.set_xlabel("IOU")
+    ax_f1.set_ylabel("F1 Score")
+    ax_f1.set_title(f"F1 Score over IOU ({param_name})")
+    ax_f1.legend(loc="lower left")
+    ax_f1.grid(True)
 
+    # Save F1-score figure
+    plt.savefig(f"{filename}_F1.png", dpi=300)
+    plt.show()
 
-resultSigmaSpace10 = "../resultSigmaSpace10"
-resultSigmaSpace30 = "../resultSigmaSpace30"
-resultSigmaSpace50 = "../resultSigmaSpace50"
-resultSigmaSpace70 = "../resultSigmaSpace70"
-resultSigmaSpace100 = "../resultSigmaSpace100"
-resultSigmaSpace120 = "../resultSigmaSpace120"
-resultSigmaSpace140 = "../resultSigmaSpace140"
-resultSigmaSpace160 = "../resultSigmaSpace160"
+# Define thresholds
+thresholds = [0.2, 0.5, 0.75, 0.9, 0.95]
 
-rSS10_Precisions, rSS10_Recalls = evalResultDir(resultSigmaSpace10, thresholds)
-rSS30_Precisions, rSS30_Recalls = evalResultDir(resultSigmaSpace30, thresholds)
-rSS50_Precisions, rSS50_Recalls = evalResultDir(resultSigmaSpace50, thresholds)
-rSS70_Precisions, rSS70_Recalls = evalResultDir(resultSigmaSpace70, thresholds)
-rSS100_Precisions, rSS100_Recalls = evalResultDir(resultSigmaSpace100, thresholds)
-rSS120_Precisions, rSS120_Recalls = evalResultDir(resultSigmaSpace120, thresholds)
-rSS140_Precisions, rSS140_Recalls = evalResultDir(resultSigmaSpace140, thresholds)
-rSS160_Precisions, rSS160_Recalls = evalResultDir(resultSigmaSpace160, thresholds)
+# Define parameter sets
+block_sizes = [3, 7, 11, 15, 17, 21, 25, 29]
+threshold_constants = [1, 2, 3, 5, 6, 7, 8, 10]
+sigma_colors = [10, 30, 50, 70, 100, 120, 140, 160]
+sigma_spaces = [10, 30, 50, 70, 100, 120, 140, 160]
 
-figSS, axSS = plt.subplots(figsize=(6,6))
-axSS.plot(thresholds,rSS10_Precisions, '-o', label="SigmaSpace=10")
-axSS.plot(thresholds,rSS30_Precisions, '-o', label="SigmaSpace=30")
-axSS.plot(thresholds,rSS50_Precisions, '-o', label="SigmaSpace=50")
-axSS.plot(thresholds,rSS70_Precisions, '-o', label="SigmaSpace=70")
-axSS.plot(thresholds,rSS100_Precisions, '-o', label="SigmaSpace=100")
-axSS.plot(thresholds,rSS120_Precisions, '-o', label="SigmaSpace=120")
-axSS.plot(thresholds,rSS140_Precisions, '-o', label="SigmaSpace=140")
-axSS.plot(thresholds,rSS160_Precisions, '-o', label="SigmaSpace=160")
-
-figSS.savefig("SigmaSpaceComparison.png")
+# Run evaluations for all parameter types
+evaluate_results(thresholds, block_sizes, "BlockSize", "BlockSizeComparison")
+evaluate_results(thresholds, threshold_constants, "ThresholdConstant", "ThresholdConstantComparison")
+evaluate_results(thresholds, sigma_colors, "SigmaColor", "SigmaColorComparison")
+evaluate_results(thresholds, sigma_spaces, "SigmaSpace", "SigmaSpaceComparison")
 
 
 
 
 
-
-
-
-
-
-
-
-
-
-#    truePositive, _, falsePositive, falseNegative = evalResults(iou)
-#    print(f"TP: {len(truePositive)}")
-#    print(f"FP: {len(falsePositive)}")
-#    print(f"FN: {len(falseNegative)}")
-#    precision = len(truePositive)/(len(truePositive)+len(falseNegative)+len(falsePositive))
-#    print(f"Precision: {precision}")
-#    recall = len(truePositive)/(len(truePositive)+len(falsePositive))
-#    print(f"Recall: {recall}")
-#    f1 = 2/(1/precision+1/recall)
-#    print(f"F1: {f1}")
-
-
+#thresholds = [0.2,0.5,0.75,0.9,0.95]
+#
+#resultBlockSize3 = "../resultBlockSize3"
+#resultBlockSize7 = "../resultBlockSize7"
+#resultBlockSize11 = "../resultBlockSize11"
+#resultBlockSize15 = "../resultBlockSize15"
+#resultBlockSize17 = "../resultBlockSize17"
+#resultBlockSize21 = "../resultBlockSize21"
+#resultBlockSize25 = "../resultBlockSize25"
+#resultBlockSize29 = "../resultBlockSize29"
+#
+#rBS3_Precisions, rBS3_Recalls = evalResultDir(resultBlockSize3, thresholds)
+#rBS7_Precisions, rBS7_Recalls = evalResultDir(resultBlockSize7, thresholds)
+#rBS11_Precisions, rBS11_Recalls = evalResultDir(resultBlockSize11, thresholds)
+#rBS15_Precisions, rBS15_Recalls = evalResultDir(resultBlockSize15, thresholds)
+#rBS17_Precisions, rBS17_Recalls = evalResultDir(resultBlockSize17, thresholds)
+#rBS21_Precisions, rBS21_Recalls = evalResultDir(resultBlockSize21, thresholds)
+#rBS25_Precisions, rBS25_Recalls = evalResultDir(resultBlockSize25, thresholds)
+#rBS29_Precisions, rBS29_Recalls = evalResultDir(resultBlockSize29, thresholds)
+#
+#
+#figBS, axBS = plt.subplots(figsize=(6,6))
+#axBS.plot(thresholds,rBS3_Precisions, '-o', label="Blocksize=3")
+#axBS.plot(thresholds,rBS7_Precisions, '-o', label="Blocksize=7")
+#axBS.plot(thresholds,rBS11_Precisions, '-o', label="Blocksize=11")
+#axBS.plot(thresholds,rBS15_Precisions, '-o', label="Blocksize=15")
+#axBS.plot(thresholds,rBS17_Precisions, '-o', label="Blocksize=17")
+#axBS.plot(thresholds,rBS21_Precisions, '-o', label="Blocksize=21")
+#axBS.plot(thresholds,rBS25_Precisions, '-o', label="Blocksize=25")
+#axBS.plot(thresholds,rBS29_Precisions, '-o', label="Blocksize=29")
+#
+#figBS.savefig("BlockSizeComparison.png")
+#
+#
+#resultThresholdConstant1 = "../resultThresholdConstant1"
+#resultThresholdConstant2 = "../resultThresholdConstant2"
+#resultThresholdConstant3 = "../resultThresholdConstant3"
+#resultThresholdConstant5 = "../resultThresholdConstant5"
+#resultThresholdConstant6 = "../resultThresholdConstant6"
+#resultThresholdConstant7 = "../resultThresholdConstant7"
+#resultThresholdConstant8 = "../resultThresholdConstant8"
+#resultThresholdConstant10 = "../resultThresholdConstant10"
+#
+#rTC1_Precisions, rTC1_Recalls = evalResultDir(resultThresholdConstant1, thresholds)
+#rTC2_Precisions, rTC2_Recalls = evalResultDir(resultThresholdConstant2, thresholds)
+#rTC3_Precisions, rTC3_Recalls = evalResultDir(resultThresholdConstant3, thresholds)
+#rTC5_Precisions, rTC5_Recalls = evalResultDir(resultThresholdConstant5, thresholds)
+#rTC6_Precisions, rTC6_Recalls = evalResultDir(resultThresholdConstant6, thresholds)
+#rTC7_Precisions, rTC7_Recalls = evalResultDir(resultThresholdConstant7, thresholds)
+#rTC8_Precisions, rTC8_Recalls = evalResultDir(resultThresholdConstant8, thresholds)
+#rTC10_Precisions, rTC10_Recalls = evalResultDir(resultThresholdConstant10, thresholds)
+#
+#figTC, axTC = plt.subplots(figsize=(6,6))
+#axTC.plot(thresholds,rTC1_Precisions, '-o', label="ThresholdConstant=1")
+#axTC.plot(thresholds,rTC2_Precisions, '-o', label="ThresholdConstant=2")
+#axTC.plot(thresholds,rTC3_Precisions, '-o', label="ThresholdConstant=3")
+#axTC.plot(thresholds,rTC5_Precisions, '-o', label="ThresholdConstant=5")
+#axTC.plot(thresholds,rTC6_Precisions, '-o', label="ThresholdConstant=6")
+#axTC.plot(thresholds,rTC7_Precisions, '-o', label="ThresholdConstant=7")
+#axTC.plot(thresholds,rTC8_Precisions, '-o', label="ThresholdConstant=8")
+#axTC.plot(thresholds,rTC10_Precisions, '-o', label="ThresholdConstant=10")
+#
+#figSC.savefig("ThresholdConstantComparison.png")
+#
+#
+#resultSigmaColor10 = "../resultSigmaColor10"
+#resultSigmaColor30 = "../resultSigmaColor30"
+#resultSigmaColor50 = "../resultSigmaColor50"
+#resultSigmaColor70 = "../resultSigmaColor70"
+#resultSigmaColor100 = "../resultSigmaColor100"
+#resultSigmaColor120 = "../resultSigmaColor120"
+#resultSigmaColor140 = "../resultSigmaColor140"
+#resultSigmaColor160 = "../resultSigmaColor160"
+#
+#rSC10_Precisions, rSC10_Recalls = evalResultDir(resultSigmaColor10, thresholds)
+#rSC30_Precisions, rSC30_Recalls = evalResultDir(resultSigmaColor30, thresholds)
+#rSC50_Precisions, rSC50_Recalls = evalResultDir(resultSigmaColor50, thresholds)
+#rSC70_Precisions, rSC70_Recalls = evalResultDir(resultSigmaColor70, thresholds)
+#rSC100_Precisions, rSC100_Recalls = evalResultDir(resultSigmaColor100, thresholds)
+#rSC120_Precisions, rSC120_Recalls = evalResultDir(resultSigmaColor120, thresholds)
+#rSC140_Precisions, rSC140_Recalls = evalResultDir(resultSigmaColor140, thresholds)
+#rSC160_Precisions, rSC160_Recalls = evalResultDir(resultSigmaColor160, thresholds)
+#
+#figSC, axSC = plt.subplots(figsize=(6,6))
+#axSC.plot(thresholds,rSC10_Precisions, '-o', label="SigmaColor=10")
+#axSC.plot(thresholds,rSC30_Precisions, '-o', label="SigmaColor=30")
+#axSC.plot(thresholds,rSC50_Precisions, '-o', label="SigmaColor=50")
+#axSC.plot(thresholds,rSC70_Precisions, '-o', label="SigmaColor=70")
+#axSC.plot(thresholds,rSC100_Precisions, '-o', label="SigmaColor=100")
+#axSC.plot(thresholds,rSC120_Precisions, '-o', label="SigmaColor=120")
+#axSC.plot(thresholds,rSC140_Precisions, '-o', label="SigmaColor=140")
+#axSC.plot(thresholds,rSC160_Precisions, '-o', label="SigmaColor=160")
+#
+#figSC.savefig("SigmaColorComparison.png")
+#
+#
+#resultSigmaSpace10 = "../resultSigmaSpace10"
+#resultSigmaSpace30 = "../resultSigmaSpace30"
+#resultSigmaSpace50 = "../resultSigmaSpace50"
+#resultSigmaSpace70 = "../resultSigmaSpace70"
+#resultSigmaSpace100 = "../resultSigmaSpace100"
+#resultSigmaSpace120 = "../resultSigmaSpace120"
+#resultSigmaSpace140 = "../resultSigmaSpace140"
+#resultSigmaSpace160 = "../resultSigmaSpace160"
+#
+#rSS10_Precisions, rSS10_Recalls = evalResultDir(resultSigmaSpace10, thresholds)
+#rSS30_Precisions, rSS30_Recalls = evalResultDir(resultSigmaSpace30, thresholds)
+#rSS50_Precisions, rSS50_Recalls = evalResultDir(resultSigmaSpace50, thresholds)
+#rSS70_Precisions, rSS70_Recalls = evalResultDir(resultSigmaSpace70, thresholds)
+#rSS100_Precisions, rSS100_Recalls = evalResultDir(resultSigmaSpace100, thresholds)
+#rSS120_Precisions, rSS120_Recalls = evalResultDir(resultSigmaSpace120, thresholds)
+#rSS140_Precisions, rSS140_Recalls = evalResultDir(resultSigmaSpace140, thresholds)
+#rSS160_Precisions, rSS160_Recalls = evalResultDir(resultSigmaSpace160, thresholds)
+#
+#figSS, axSS = plt.subplots(figsize=(6,6))
+#axSS.plot(thresholds,rSS10_Precisions, '-o', label="SigmaSpace=10")
+#axSS.plot(thresholds,rSS30_Precisions, '-o', label="SigmaSpace=30")
+#axSS.plot(thresholds,rSS50_Precisions, '-o', label="SigmaSpace=50")
+#axSS.plot(thresholds,rSS70_Precisions, '-o', label="SigmaSpace=70")
+#axSS.plot(thresholds,rSS100_Precisions, '-o', label="SigmaSpace=100")
+#axSS.plot(thresholds,rSS120_Precisions, '-o', label="SigmaSpace=120")
+#axSS.plot(thresholds,rSS140_Precisions, '-o', label="SigmaSpace=140")
+#axSS.plot(thresholds,rSS160_Precisions, '-o', label="SigmaSpace=160")
+#
+#figSS.savefig("SigmaSpaceComparison.png")
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+##    truePositive, _, falsePositive, falseNegative = evalResults(iou)
+##    print(f"TP: {len(truePositive)}")
+##    print(f"FP: {len(falsePositive)}")
+##    print(f"FN: {len(falseNegative)}")
+##    precision = len(truePositive)/(len(truePositive)+len(falseNegative)+len(falsePositive))
+##    print(f"Precision: {precision}")
+##    recall = len(truePositive)/(len(truePositive)+len(falsePositive))
+##    print(f"Recall: {recall}")
+##    f1 = 2/(1/precision+1/recall)
+##    print(f"F1: {f1}")
+#
+#
