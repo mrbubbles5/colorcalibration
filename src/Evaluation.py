@@ -105,7 +105,7 @@ def evalResultDir(resultDir:str, thresholds:list[int]):
         truePositivePrecision, falsePositivePrecision, falseNegativePrecision = evalResults(iou, resultDir)
         
         lView[iou] = [truePositivePrecision, falsePositivePrecision, falseNegativePrecision]
-        rView[iou] = [truePositiveRecall, falseNegativeRecall]
+        #rView[iou] = [truePositiveRecall, falseNegativeRecall]
     
         precision = len(truePositivePrecision) / (len(truePositivePrecision) + len(falsePositivePrecision))
         print(f"Precision: {precision}")
@@ -130,25 +130,25 @@ resultBlockSize21 = "../resultBlockSize21"
 resultBlockSize25 = "../resultBlockSize25"
 resultBlockSize29 = "../resultBlockSize29"
 
-rBS3_Precisions, rBS3_Recalls = evalResultDir(resultBlockSize3)
-rBS7_Precisions, rBS7_Recalls = evalResultDir(resultBlockSize7)
-rBS11_Precisions, rBS11_Recalls = evalResultDir(resultBlockSize11)
-rBS15_Precisions, rBS15_Recalls = evalResultDir(resultBlockSize15)
-rBS17_Precisions, rBS17_Recalls = evalResultDir(resultBlockSize17)
-rBS21_Precisions, rBS21_Recalls = evalResultDir(resultBlockSize21)
-rBS25_Precisions, rBS25_Recalls = evalResultDir(resultBlockSize25)
-rBS29_Precisions, rBS29_Recalls = evalResultDir(resultBlockSize29)
+rBS3_Precisions, rBS3_Recalls = evalResultDir(resultBlockSize3, thresholds)
+rBS7_Precisions, rBS7_Recalls = evalResultDir(resultBlockSize7, thresholds)
+rBS11_Precisions, rBS11_Recalls = evalResultDir(resultBlockSize11, thresholds)
+rBS15_Precisions, rBS15_Recalls = evalResultDir(resultBlockSize15, thresholds)
+rBS17_Precisions, rBS17_Recalls = evalResultDir(resultBlockSize17, thresholds)
+rBS21_Precisions, rBS21_Recalls = evalResultDir(resultBlockSize21, thresholds)
+rBS25_Precisions, rBS25_Recalls = evalResultDir(resultBlockSize25, thresholds)
+rBS29_Precisions, rBS29_Recalls = evalResultDir(resultBlockSize29, thresholds)
 
 
 fig, ax = plt.subplots(figsize=(6,6))
-ax.plot(IOU,rBS3_Precisions, '-o', label="Blocksize=3")
-ax.plot(IOU,rBS7_Precisions, '-o', label="Blocksize=7")
-ax.plot(IOU,rBS11_Precisions, '-o', label="Blocksize=11")
-ax.plot(IOU,rBS15_Precisions, '-o', label="Blocksize=15")
-ax.plot(IOU,rBS17_Precisions, '-o', label="Blocksize=17")
-ax.plot(IOU,rBS21_Precisions, '-o', label="Blocksize=21")
-ax.plot(IOU,rBS25_Precisions, '-o', label="Blocksize=25")
-ax.plot(IOU,rBS29_Precisions, '-o', label="Blocksize=29")
+ax.plot(thresholds,rBS3_Precisions, '-o', label="Blocksize=3")
+ax.plot(thresholds,rBS7_Precisions, '-o', label="Blocksize=7")
+ax.plot(thresholds,rBS11_Precisions, '-o', label="Blocksize=11")
+ax.plot(thresholds,rBS15_Precisions, '-o', label="Blocksize=15")
+ax.plot(thresholds,rBS17_Precisions, '-o', label="Blocksize=17")
+ax.plot(thresholds,rBS21_Precisions, '-o', label="Blocksize=21")
+ax.plot(thresholds,rBS25_Precisions, '-o', label="Blocksize=25")
+ax.plot(thresholds,rBS29_Precisions, '-o', label="Blocksize=29")
 
 plt.savefig("BlockSizeComparison.png")
 

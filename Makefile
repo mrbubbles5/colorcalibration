@@ -50,6 +50,12 @@ compile:
 testing:
 	make createEnvironment
 	conda run -n colorcalibration --no-capture-output make loadPackage
+	#make sigmaSpace
+	#make sigmaColor
+	#make blockSize
+	make tConstant
+
+sigmaSpace:
 #Testing of sigmaSpace
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace10" -C 10
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace30" -C 30
@@ -59,6 +65,7 @@ testing:
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace120" -C 120
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace140" -C 140
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace160" -C 160
+sigmaColor:
 #Testing of sigmaColor
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor10" -C 10
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor30" -C 30
@@ -68,6 +75,7 @@ testing:
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor120" -C 120
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor140" -C 140
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor160" -C 160
+blockSize:
 #Testing of blockSize
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultBlockSize3" -B 3
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultBlockSize7" -B 7
@@ -77,6 +85,7 @@ testing:
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultBlockSize21" -B 21
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultBlockSize25" -B 25
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultBlockSize29" -B 29
+tConstant:
 #Testing of adaptive threshold constant
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultThresholdConstant1" -T 1
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultThresholdConstant2" -T 2
