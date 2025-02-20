@@ -50,21 +50,21 @@ compile:
 testing:
 	make createEnvironment
 	conda run -n colorcalibration --no-capture-output make loadPackage
-	#make sigmaSpace
+	make sigmaSpace
 	#make sigmaColor
-	#make blockSize
-	make tConstant
+	make blockSize
+	#make tConstant
 
 sigmaSpace:
 #Testing of sigmaSpace
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace10" -C 10
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace30" -C 30
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace50" -C 50
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace70" -C 70
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace100" -C 100
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace120" -C 120
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace140" -C 140
-	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace160" -C 160
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace10" -S 10
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace30" -S 30
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace50" -S 50
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace70" -S 70
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace100" -S 100
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace120" -S 120
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace140" -S 140
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace160" -S 160
 sigmaColor:
 #Testing of sigmaColor
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaColor10" -C 10

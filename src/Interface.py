@@ -34,7 +34,7 @@ If there is no argument or some are missing there are fallback values.\n
                 sigmaColor = int(truncatedArgs[i+1])
         elif truncatedArgs[i]=="-B":
             if isValid(truncatedArgs,i):
-                blocksize = int(truncatedArgs[i+1])
+                blockSize = int(truncatedArgs[i+1])
         elif truncatedArgs[i]=="-T":
             if isValid(truncatedArgs,i):
                 atConstant = int(truncatedArgs[i+1])
