@@ -13,6 +13,7 @@ import ReturningValues as RV
 def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, falseNegative:list, labels:list, results:list): 
     for label in labels:
         isHit = False
+        hittedResult = []
 
         for result in results:
             intersectionArea, intersectionPoints = cv.intersectConvexConvex(label, np.array(result.resultBB))
@@ -20,20 +21,37 @@ def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, 
             resultBBArea = cv.contourArea(np.array(result.resultBB))
             unionArea = labelArea + resultBBArea - intersectionArea
             
-            if iou <= intersectionArea / unionArea:
-                if isHit:
-                    print("Ground truth already hit")
+            if intersectionArea>0:
+                hittedResult.append((intersectionArea/unionArea, (relResPath, label, result.resultBB)))
+#            if iou <= intersectionArea / unionArea:
+#                if isHit:
+#                    print("Ground truth already hit")
+#
+#                truePositive.append((relResPath, label, result.resultBB))
+#                isHit = True
+#            elif 0 < intersectionArea / unionArea < iou:
+#                if isHit:
+#                    print("Ground truth already hit")
+#                
+#                falsePositive.append((relResPath, label, result.resultBB))            
+#                isHit = True
+        if len(hittedResult)>1:
+            print(f"Ground truth hitted {len(hittedResult)} times")
 
-                truePositive.append((relResPath, label, result.resultBB))
-                isHit = True
-            elif 0 < intersectionArea / unionArea < iou:
-                if isHit:
-                    print("Ground truth already hit")
-                
-                falsePositive.append((relResPath, label, result.resultBB))            
-                isHit = True
+        if len(hittedResult)>0:
+            maxIOU = -1
+            maxResult = None
 
-        if not isHit:
+            for (resIou, result) in hittedResult:
+                if resIou>maxIOU:
+                    maxIOU = resIou
+                    maxResult = result
+            
+            if iou <= maxIOU:
+                truePositive.append(maxResult)
+            elif 0 < maxIOU < iou:
+                falsePositive.append(maxResult)
+        else:
             falseNegative.append((relResPath, label, np.array([])))
 
 def evalRecall(relResPath, iou:float, truePositive:list, falseNegative:list, labels:list, results:list):

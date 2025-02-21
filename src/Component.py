@@ -98,7 +98,9 @@ def fillHoles(img, componentImg, shapes):
 
 def collectOuterContours(img, contours, hierarchy):
     outerContours = {}
-
+    
+    if hierarchy is None:
+        return outerContours
     for i, h in enumerate(hierarchy[0]):
         [successor, predecessor, child, parent] = h
         if parent == -1:
