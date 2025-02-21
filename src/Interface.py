@@ -2,7 +2,7 @@ def processArgs(args):
     destination = "../result"
     source = "../annotation"
     sigmaSpace = 50
-    sigmaColor = 5
+    sigmaColor = 50
     blockSize = 11
     atConstant = 1
     
