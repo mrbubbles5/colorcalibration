@@ -111,9 +111,12 @@ def evalResults(iou:float, resultDirectory:str) -> (list[str],list[str],list[str
     return (truePositivePrecision, falsePositivePrecision, falseNegativePrecision)#, truePositiveRecall, falseNegativeRecall)
 
 
-def evalResultDir(resultDir:str, thresholds:list[int]):
+def evalResultDir(collection: dir ,resultDir:str, thresholds:list[int]):
     lView = {}
     rView = {}
+    tps = []
+    fps = []
+    fns = []
     precisions = []
     recalls = []
 
@@ -131,45 +134,63 @@ def evalResultDir(resultDir:str, thresholds:list[int]):
         print(f"Recall: {recall}")
         precisions.append(precision)
         recalls.append(recall)
+        tps.append(len(truePositivePrecision))
+        fps.append(len(falsePositivePrecision))
+        fns.append(len(falseNegativePrecision))
+
+    collection["TP"]=tps
+    collection["FP"]=fps
+    collection["FN"]=fns
 
     return (precisions, recalls)
-        #recall = len(truePositiveRecall) / (len(truePositiveRecall) + len(falseNegativeRecall))
-        #print(f"Recall result view: {recall}")
-
 
 
 # Function to evaluate results and compute F1-score
 def evaluate_results(thresholds, param_list, param_name, filename):
     precisions = []
     recalls = []
-    f1_scores = []
+    results = {}
 
     # Loop through each parameter and get precision-recall values
     for value in param_list:
+        result = {}
+        result['IOU'] = thresholds 
         result_dir = f"../result{param_name}{value}"
-        precision, recall = evalResultDir(result_dir, thresholds)
-        precisions.append(precision)
-        recalls.append(recall)
+        precision, recall = evalResultDir(result, result_dir, thresholds)
+        #precisions.append(precision)
+        #recalls.append(recall)
 
         # Compute F1-score for each threshold
         f1 = [2 * (p * r) / (p + r) if (p + r) > 0 else 0 for p, r in zip(precision, recall)]
-        f1_scores.append(f1)
+        #f1_scores.append(f1)
+        
+        result['P'] = precision 
+        result['R'] = recall 
+        result['F1'] = f1
 
-    # Create subplots for Precision and Recall
+        results[value] = result
+
+    return results
+
+def visualizeResults(results:dir, param_name, file_name):
+    # Create subplots for Precision, Recall and F1
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    fig_f1, ax_f1 = plt.subplots(figsize=(7, 6))
 
     # Plot Precision
-    for i, value in enumerate(param_list):
-        ax[0].plot(thresholds, precisions[i], marker='o', linestyle='-', label=f"{param_name}={value}")
+    for i, value in enumerate(results):
+        thresholds = results['IOU']
+        precisions = results['P']
+        recalls = results['R']
+        f1_scores = results['F1']
+        ax[0].plot(thresholds, precisions, marker='o', linestyle='-', label=f"{param_name}={value}")
+        ax[1].plot(thresholds, recalls, marker='s', linestyle='--', label=f"{param_name}={value}")
+        ax_f1.plot(thresholds, f1_scores, marker='D', linestyle='-', label=f"{param_name}={value}")
     ax[0].set_xlabel("IOU")
     ax[0].set_ylabel("Precision")
     ax[0].set_title(f"Precision over IOU ({param_name})")
     ax[0].legend(loc="lower left")
     ax[0].grid(True)
-
-    # Plot Recall
-    for i, value in enumerate(param_list):
-        ax[1].plot(thresholds, recalls[i], marker='s', linestyle='--', label=f"{param_name}={value}")
     ax[1].set_xlabel("IOU")
     ax[1].set_ylabel("Recall")
     ax[1].set_title(f"Recall over IOU ({param_name})")
@@ -182,11 +203,6 @@ def evaluate_results(thresholds, param_list, param_name, filename):
     plt.show()
 
     # F1-Score Figure
-    fig_f1, ax_f1 = plt.subplots(figsize=(7, 6))
-
-    for i, value in enumerate(param_list):
-        ax_f1.plot(thresholds, f1_scores[i], marker='D', linestyle='-', label=f"{param_name}={value}")
-
     ax_f1.set_xlabel("IOU")
     ax_f1.set_ylabel("F1 Score")
     ax_f1.set_title(f"F1 Score over IOU ({param_name})")
@@ -196,6 +212,7 @@ def evaluate_results(thresholds, param_list, param_name, filename):
     # Save F1-score figure
     plt.savefig(f"{filename}_F1.png", dpi=300)
     plt.show()
+
 
 # Define thresholds
 thresholds = [0.2, 0.5, 0.75, 0.9, 0.95]
@@ -207,14 +224,28 @@ sigma_colors = [10, 30, 50, 70, 100, 120, 140, 160]
 sigma_spaces = [10, 30, 50, 70, 100, 120, 140, 160]
 
 # Run evaluations for all parameter types
-evaluate_results(thresholds, block_sizes, "BlockSize", "BlockSizeComparison")
-evaluate_results(thresholds, threshold_constants, "ThresholdConstant", "ThresholdConstantComparison")
-evaluate_results(thresholds, sigma_colors, "SigmaColor", "SigmaColorComparison")
-evaluate_results(thresholds, sigma_spaces, "SigmaSpace", "SigmaSpaceComparison")
+resultsBlockSize = evaluate_results(thresholds, block_sizes, "BlockSize", "BlockSizeComparison")
+resultsTConstant = evaluate_results(thresholds, threshold_constants, "ThresholdConstant", "ThresholdConstantComparison")
+resultsSigmaColor = evaluate_results(thresholds, sigma_colors, "SigmaColor", "SigmaColorComparison")
+resultsSigmaSpace = evaluate_results(thresholds, sigma_spaces, "SigmaSpace", "SigmaSpaceComparison")
 
+jsonBlockSize = json.dumps(resultsBlockSize,indent=4)
+jsonTConstant = json.dumps(resultsTConstant,indent=4)
+jsonSigmaSpace = json.dumps(resultsSigmaSpace,indent=4)
+jsonSigmaColor = json.dumps(resultsSigmaColor,indent=4)
+fileBlockSize = open("../BlockSize.json","w") 
+fileTConstant = open("../TConstant.json","w") 
+fileSigmaSpace = open("../SigmaSpace.json","w")
+fileSigmaColor = open("../SigmaColor.json","w")
+fileBlockSize.write(jsonBlockSize) 
+fileTConstant.write(jsonTConstant)
+fileSigmaSpace.write(jsonSigmaSpace)
+fileSigmaColor.write(jsonSigmaColor)
 
-
-
+visualizeResults(resultsBlockSize, "BlockSize", "BlockSizeComparison")
+visualizeResults(resultsTConstant, "ThresholdConstant", "ThresholdConstantComparison")
+visualizeResults(resultsSigmaColor, "SigmaColor", "SigmaColorComparison")
+visualizeResults(resultsSigmaSpace, "SigmaSpace", "SigmaSpaceComparison")
 
 #thresholds = [0.2,0.5,0.75,0.9,0.95]
 #
