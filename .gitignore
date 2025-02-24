@@ -3,6 +3,9 @@
 ./!*.py
 
 
+*.log
+*.out
+*.png
 *.jpg
 *swp
 *.spec

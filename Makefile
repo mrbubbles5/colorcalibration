@@ -54,6 +54,11 @@ testing:
 	conda run -n colorcalibration --no-capture-output make loadPackage
 	nohup make -j 3 sigmaSpace blockSize tConstant > testing.log 2>&1 &
 
+optimalParameters:
+	make createEnvironment
+	conda run -n colorcalibration --no-capture-output make loadPackage
+	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultOptimalParamters" -S 160 -C 140 -B 25 -T 1
+
 sigmaSpace:
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace10" -S 10 >> sigmaSpace.log 2>&1
 	conda run -n colorcalibration --no-capture-output python src/Main.py -d "../resultSigmaSpace30" -S 30 >> sigmaSpace.log 2>&1

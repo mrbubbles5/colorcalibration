@@ -22,19 +22,8 @@ def evalPrecision(relResPath, iou:float, truePositive:list, falsePositive:list, 
             unionArea = labelArea + resultBBArea - intersectionArea
             
             if intersectionArea>0:
-                hittedResult.append((intersectionArea/unionArea, (relResPath, label, result.resultBB)))
-#            if iou <= intersectionArea / unionArea:
-#                if isHit:
-#                    print("Ground truth already hit")
-#
-#                truePositive.append((relResPath, label, result.resultBB))
-#                isHit = True
-#            elif 0 < intersectionArea / unionArea < iou:
-#                if isHit:
-#                    print("Ground truth already hit")
-#                
-#                falsePositive.append((relResPath, label, result.resultBB))            
-#                isHit = True
+                hittedResult.append((intersectionArea/unionArea, (relResPath, label, result.resultBB, result.amountInnerBoxes)))
+
         if len(hittedResult)>1:
             print(f"Ground truth hitted {len(hittedResult)} times")
 
@@ -117,6 +106,9 @@ def evalResultDir(collection: dir ,resultDir:str, thresholds:list[int]):
     tps = []
     fps = []
     fns = []
+    tps_hist = []
+    fps_hist = []
+    fns_hist = []
     precisions = []
     recalls = []
 
@@ -135,11 +127,15 @@ def evalResultDir(collection: dir ,resultDir:str, thresholds:list[int]):
         precisions.append(precision)
         recalls.append(recall)
         tps.append(len(truePositivePrecision))
+        tps_hist.append([result[3] for result in truePositivePrecision])
         fps.append(len(falsePositivePrecision))
+        fps_hist.append([result[3] for result in falsePositivePrecision])
         fns.append(len(falseNegativePrecision))
 
     collection["TP"]=tps
+    collection["TPH"]=tps_hist
     collection["FP"]=fps
+    collection["FPH"]=fps_hist
     collection["FN"]=fns
 
     return (precisions, recalls)
@@ -172,20 +168,19 @@ def evaluate_results(thresholds, param_list, param_name, filename):
 
     return results
 
-def visualizeResults(results:dir, param_name, file_name):
+def visualizeResults(results:dir, param_name, filename):
     # Create subplots for Precision, Recall and F1
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
-    fig_f1, ax_f1 = plt.subplots(figsize=(7, 6))
 
     # Plot Precision
-    for i, value in enumerate(results):
-        thresholds = results['IOU']
-        precisions = results['P']
-        recalls = results['R']
-        f1_scores = results['F1']
-        ax[0].plot(thresholds, precisions, marker='o', linestyle='-', label=f"{param_name}={value}")
-        ax[1].plot(thresholds, recalls, marker='s', linestyle='--', label=f"{param_name}={value}")
-        ax_f1.plot(thresholds, f1_scores, marker='D', linestyle='-', label=f"{param_name}={value}")
+    for key in results:
+        result = results[key]
+        thresholds = result['IOU']
+        precisions = result['P']
+        recalls = result['R']
+        ax[0].plot(thresholds, precisions, marker='o', linestyle='-', label=f"{param_name}={key}")
+        ax[1].plot(thresholds, recalls, marker='s', linestyle='--', label=f"{param_name}={key}")
+
     ax[0].set_xlabel("IOU")
     ax[0].set_ylabel("Precision")
     ax[0].set_title(f"Precision over IOU ({param_name})")
@@ -199,8 +194,15 @@ def visualizeResults(results:dir, param_name, file_name):
 
     # Save figure
     plt.tight_layout()
-    plt.savefig(f"{filename}.png", dpi=300)
+    fig.savefig(f"{filename}.png", dpi=300)
     plt.show()
+    
+    fig_f1, ax_f1 = plt.subplots(figsize=(7, 6))
+
+    for key in results:
+        result = results[key]
+        f1_scores = result['F1']
+        ax_f1.plot(thresholds, f1_scores, marker='D', linestyle='-', label=f"{param_name}={key}")
 
     # F1-Score Figure
     ax_f1.set_xlabel("IOU")
@@ -210,12 +212,13 @@ def visualizeResults(results:dir, param_name, file_name):
     ax_f1.grid(True)
 
     # Save F1-score figure
-    plt.savefig(f"{filename}_F1.png", dpi=300)
+    fig_f1.savefig(f"{filename}_F1.png", dpi=300)
     plt.show()
 
 
 # Define thresholds
 thresholds = [0.2, 0.5, 0.75, 0.9, 0.95]
+#thresholds = [0.95]
 
 # Define parameter sets
 block_sizes = [3, 7, 11, 15, 17, 21, 25, 29]
@@ -225,22 +228,29 @@ sigma_spaces = [10, 30, 50, 70, 100, 120, 140, 160]
 
 # Run evaluations for all parameter types
 resultsBlockSize = evaluate_results(thresholds, block_sizes, "BlockSize", "BlockSizeComparison")
-resultsTConstant = evaluate_results(thresholds, threshold_constants, "ThresholdConstant", "ThresholdConstantComparison")
-resultsSigmaColor = evaluate_results(thresholds, sigma_colors, "SigmaColor", "SigmaColorComparison")
-resultsSigmaSpace = evaluate_results(thresholds, sigma_spaces, "SigmaSpace", "SigmaSpaceComparison")
-
 jsonBlockSize = json.dumps(resultsBlockSize,indent=4)
-jsonTConstant = json.dumps(resultsTConstant,indent=4)
-jsonSigmaSpace = json.dumps(resultsSigmaSpace,indent=4)
-jsonSigmaColor = json.dumps(resultsSigmaColor,indent=4)
 fileBlockSize = open("../BlockSize.json","w") 
-fileTConstant = open("../TConstant.json","w") 
-fileSigmaSpace = open("../SigmaSpace.json","w")
-fileSigmaColor = open("../SigmaColor.json","w")
+
 fileBlockSize.write(jsonBlockSize) 
+
+resultsTConstant = evaluate_results(thresholds, threshold_constants, "ThresholdConstant", "ThresholdConstantComparison")
+jsonTConstant = json.dumps(resultsTConstant,indent=4)
+fileTConstant = open("../TConstant.json","w") 
+
 fileTConstant.write(jsonTConstant)
-fileSigmaSpace.write(jsonSigmaSpace)
+
+resultsSigmaColor = evaluate_results(thresholds, sigma_colors, "SigmaColor", "SigmaColorComparison")
+jsonSigmaColor = json.dumps(resultsSigmaColor,indent=4)
+fileSigmaColor = open("../SigmaColor.json","w")
+
 fileSigmaColor.write(jsonSigmaColor)
+
+resultsSigmaSpace = evaluate_results(thresholds, sigma_spaces, "SigmaSpace", "SigmaSpaceComparison")
+jsonSigmaSpace = json.dumps(resultsSigmaSpace,indent=4)
+fileSigmaSpace = open("../SigmaSpace.json","w")
+
+fileSigmaSpace.write(jsonSigmaSpace)
+
 
 visualizeResults(resultsBlockSize, "BlockSize", "BlockSizeComparison")
 visualizeResults(resultsTConstant, "ThresholdConstant", "ThresholdConstantComparison")
