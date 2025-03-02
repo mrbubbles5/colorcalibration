@@ -365,11 +365,11 @@ class Environment:
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):
-        """
-        Evaluates all maybe cells in env.
-        If one fit, it will be added as ProjectedTrapezoidComponent
-        else it is rejected
-        """
+            """
+            Evaluates all maybe cells in env.
+            If one fit, it will be added as ProjectedTrapezoidComponent
+            else it is rejected
+            """
             self.setHomographies(findHomography(self))
             
             if isinstance(self.homography, np.ndarray): 
