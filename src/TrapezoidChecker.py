@@ -176,6 +176,9 @@ class Environment:
 
 
     def addElement(self,i,j,ele):
+        """
+        Add an element to the position (i,j) of the env cellConstruct
+        """
         if not 0<=i<len(self.cellConstruct) or not 0<=j<len(self.cellConstruct[0]):
             return
         current = self.cellConstruct[i][j]
@@ -362,6 +365,11 @@ class Environment:
 
 
     def evaluateMaybeCells(self,coloredImage, hsvImage):
+        """
+        Evaluates all maybe cells in env.
+        If one fit, it will be added as ProjectedTrapezoidComponent
+        else it is rejected
+        """
             self.setHomographies(findHomography(self))
             
             if isinstance(self.homography, np.ndarray): 
@@ -396,6 +404,10 @@ class Environment:
 
 
 def setNewMaybeNeighbours(env, maybeCells, i,j):
+    """
+    Set new maybe neighbours for the current cell
+    """
+
     circle = [
     (0,-1),(1,0),(0,1),(-1,0)    
     ]
@@ -415,6 +427,21 @@ def includesPoint(trapezoid, point):
 
 
 def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent, neighbours:list[TrapezoidComponent]):
+    """
+    Find TrapezoidComponents in the 8-neighbourhood of the current TC.
+    If some were found, they will be put on a list and checked later.
+    This will be called recursivly
+
+    Args:
+        img
+        env
+        x : x of the current tra in env
+        y : y of the current tra in env
+        tra : current TrapzoidComponent in env
+        neighbours: list of neighbours that are need to be checked
+    """
+
+
     if not 0<=x<len(env.cellConstruct) or not 0<=y<len(env.cellConstruct[0]):
         return 
     
@@ -463,33 +490,7 @@ def findNeighboursTC(img, env:Environment, x:int, y:int, tra:TrapezoidComponent,
                                     break
                     else:
                         findNeighboursTC(img,env, x+i, y+j, None, neighbours)
-                     
-
-def isColinear(p1, p2, p3):
-    a = (p2[1]-p1[1])/(p2[0]-p1[0]) if p2[0]!=p1[0] else True
-    b = (p3[1]-p2[1])/(p3[0]-p2[0]) if p3[0]!=p2[0] else True
-    
-    return a == b
-                                         
-
-def collectFourPoints(env):
-    trapezoidPositions = [] #np.array([[-1,-1]])
-    foundTrapezoids = 0
-
-    for i in range(len(env.cellConstruct)):
-        for j in range(len(env.cellConstruct[i])):
-            tra = env.cellConstruct[i][j]
-            if isinstance(tra, TrapezoidComponent):
-                ## Simple colinear
-                if foundTrapezoids >= 2 and all(isColinear(trapezoidPositions[k], trapezoidPositions[k + 1], [i, j]) 
-                                                  for k in range(foundTrapezoids - 1)):
-                    continue
-
-                trapezoidPositions.append([i,j])
-                foundTrapezoids += 1
-                
-    return np.array(trapezoidPositions)
-
+                                                             
 
 def collectPoints(env):
     trapezoidPositions = []
@@ -541,6 +542,19 @@ def findHomography(env):
 
 
 def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
+    """
+    Evaluate if a projection into a maybe cell is valid
+
+    Args:
+        coloredImage
+        hsvImg
+        env: the current environment
+        corners: projected corners
+        x: x coordinate of env
+        y: y coordinate of env
+    Returns:
+        A boolean value and None or a ProjectedTrapezoidComponent
+    """
     shape = coloredImage.shape
     mask = np.zeros((shape[0],shape[1]))
     
@@ -575,6 +589,18 @@ def evaluateMaybeCell(coloredImage, hsvImage, env, corners, x, y):
     
         
 def getCornerProjections(env,i,j,shape):
+    """
+    Calculate projection of corners of the current point (i,j) in env
+
+    Args:
+        env: given Environment
+        i: x coordinate of env
+        j: y coordinate of env
+        shape: shape of the image
+    retusn:
+        corners or nothing
+    """
+
     homography = env.homography
     newA = np.matmul(homography,np.array([100*i+10,100*j+10,1]))
     newB = np.matmul(homography,np.array([100*i+80-10,100*j+10,1]))

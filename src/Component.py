@@ -28,6 +28,19 @@ class Counter:
     
 
 def collectComponents(labeledBinImage, componentImg, amountLabels, stats, minWeight):    
+    """
+    Collect components into a dicitonary
+
+    Args:
+        labeledBinImage: An labeled image
+        componentImg: An image to collect components visualy
+        amountLabels (int): Totel Amount of labels
+        stats: Dictionary of all component information
+        minWeight (int): minimum value of component size
+    returns:
+        Dict of components
+    """
+
     componentList = {}
     componentPixelList = {}
     imgShape = labeledBinImage.shape
@@ -54,6 +67,16 @@ def collectComponents(labeledBinImage, componentImg, amountLabels, stats, minWei
 
 
 def filterShapesByCircularity(componentImg, ratio:float, shapes:dict):
+    """
+    filter shapes by their circularity
+
+    Args:
+        componentImg: Image for visualization
+        ratio (float): Value in [0,1] to fiulter by
+        shapes: Dictionaory of shapes
+    """
+
+
     toRemove = []
 
     for s in shapes:
@@ -68,16 +91,11 @@ def filterShapesByCircularity(componentImg, ratio:float, shapes:dict):
             componentImg[y][x] = (0,0,255)
 
         
-   
-def contourIsHole(img, point):
-    [x,y] = point
-    if 0 <= x-1:
-        if img[y][x-1] != 0:
-            return True
-    return False
-
-
 def contourIsOuterBorder(img, point):
+    """
+    Checks if a given point (of a border) is an 0-zhk border
+    """
+
     [x,y] = point
     if img[y][x] == 0:
             return True
@@ -85,6 +103,17 @@ def contourIsOuterBorder(img, point):
 
 
 def fillHoles(img, componentImg, shapes):
+    """
+    Fills all holes of every shape
+
+    Args:
+        img: input image 
+        componentImg: image for visualization
+        shapes: dictionary of shapes
+    Returns:
+        dictionary of shapes and an image
+    """ 
+
     print("    > filling holes")    
     cv.drawContours(img, [shapes[s].contour for s in shapes], -1, (255,), thickness=cv.FILLED)
     
@@ -93,10 +122,19 @@ def fillHoles(img, componentImg, shapes):
     contours = collectOuterContours(labeledBinImage, contours, hierarchy)
     components = collectComponents(labeledBinImage, componentImg, amountLabels, stats, 0)
     return generateShapes(components, contours, amountLabels), img
-    
-    
+        
 
 def collectOuterContours(img, contours, hierarchy):
+    """
+    Collect all outer Contours of an binary img
+
+    Args:
+        img: labeled image
+        contours: list of contours
+        hierarchy: list of contour hierarchy
+    returns:
+        All outer contours
+    """
     outerContours = {}
     
     if hierarchy is None:
@@ -112,6 +150,7 @@ def collectOuterContours(img, contours, hierarchy):
 
     return outerContours
 
+
 def generateShapes(components: dict, contours: list, amountLabels: int):
     shapes = {}
     
@@ -121,19 +160,11 @@ def generateShapes(components: dict, contours: list, amountLabels: int):
     return shapes
 
 
-def updateImageWithComponents(img,imgShape,shapes) -> Image:
-    if img==None:
-        img = np.zeros(imgShape, dtype=np.uint8)
-
-    for _,shape in shapes.items():
-        for point in shape.component.pixels:
-            if 0<=point[0]<img.shape[1] and 0<=point[1]<img.shape[0]:
-                img[point[1]][point[0]] = np.uint(255)
-    
-    return img
-
-
 def collectRelevantComponentsAndBorders(img, areaPerimeterRatio):
+    """
+    Wrapper function to receive all relevant shapes of an image
+    """
+    
     componentImg = np.zeros((img.shape[0],img.shape[1],3))
 
     print("    > collecting contours")

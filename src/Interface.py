@@ -1,4 +1,13 @@
-def processArgs(args):    
+def processArgs(args):  
+    """
+    Processing given arguments for the current run
+
+    Args:
+        args (list(str)): arguments that are passed to the main entry of this project
+    Returns:
+        tuple: A tuple of all values that were passed or otherwise the standard values
+    """
+
     destination = "../result"
     source = "../annotation"
     sigmaSpace = 50
